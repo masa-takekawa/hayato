@@ -289,6 +289,8 @@ $('#frm').addEventListener('submit', e => {
     const before = S.deviceId + S.stereo + S.noiseSuppression;
     for (const f of FIELDS) S[f] = $('#'+f).value;
     S.sensitivity = Number(S.sensitivity);
+    S.apiKey = String(S.apiKey || '').replace(/[\s\u200b\u3000]+/g, '');   // コピー時に入った空白・改行を取り除く
+    if (S.apiKey && (/\.\.|…/.test(S.apiKey) || S.apiKey.length < 40)) alert('このAPIキーは途中が省略されているようです。OpenAIでキーを作った直後に表示される、省略のない全体をコピーしてください。');
     S.remember = $('#remember').checked;
     persist(); applyLook();
     if (A.ctx && before !== S.deviceId + S.stereo + S.noiseSuppression) restartAudio();
