@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#01060d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ハヤト">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>AI翻訳 ハヤト</title>
+<link rel="preconnect" href="https://api.openai.com" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f4ef; --panel:#ffffff; --ink:#1c1b19; --muted:#6b6862; --line:#e2ded6;
+  --left:#ffffff; --left-line:#d9d4ca; --right:#e7f0ff; --right-line:#bcd0f5;
+  --accent:#c8102e; --ok:#1a7f4b; --warn:#b26a00; --scale:1;
+}
+[data-theme="dark"]{
+  --bg:#121212; --panel:#1d1d1d; --ink:#f2f0ec; --muted:#a7a29a; --line:#333;
+  --left:#232323; --left-line:#3a3a3a; --right:#1b2a44; --right-line:#2f4a78;
+  --accent:#ff4d5e; --ok:#3ccf86; --warn:#ffb74d;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;display:flex;flex-direction:column}
+header{position:relative;z-index:6;display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:18px;margin:0;white-space:nowrap}
+header h1 small{font-weight:normal;color:var(--muted);font-size:13px;margin-left:6px}
+.pill{padding:5px 12px;border-radius:999px;font-size:14px;font-weight:bold;border:1px solid var(--line);white-space:nowrap}
+.pill.idle{color:var(--muted)} .pill.listen{color:var(--ok);border-color:var(--ok)}
+.pill.hear{color:#fff;background:var(--ok);border-color:var(--ok)} .pill.err{color:#fff;background:var(--accent);border-color:var(--accent)}
+.meter{width:120px;height:10px;background:var(--line);border-radius:5px;position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);width:0}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);left:0}
+.spacer{flex:1}
+button{font:inherit;font-size:14px;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:bold}
+#stats{font-size:12px;color:var(--muted);white-space:nowrap}
+main{flex:1;overflow-y:auto;padding:20px 24px 12px;display:flex;flex-direction:column;gap:14px;font-size:calc(16px * var(--scale))}
+.msg{max-width:78%;padding:12px 16px;border-radius:16px;border:1px solid var(--left-line);background:var(--left);align-self:flex-start;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.msg.right{align-self:flex-end;background:var(--right);border-color:var(--right-line)}
+.msg.pending{align-self:center;opacity:.7}
+.msg .meta{font-size:.8em;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.badge{display:inline-block;font-size:.8em;padding:1px 8px;border-radius:6px;background:var(--line);color:var(--ink);margin-right:6px;font-weight:bold;vertical-align:middle}
+.msg .src{font-size:1.15em;line-height:1.45}
+.msg .tr{font-size:1.75em;line-height:1.4;font-weight:bold;margin-top:4px}
+.msg .tr div+div{margin-top:6px}
+.msg{position:relative;transition:opacity .35s, transform .35s}
+.msg.removing{opacity:0;transform:scale(.96)}
+.msg .del{position:absolute;top:6px;right:8px;border:none;background:transparent;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;opacity:0;cursor:pointer}
+.msg:hover .del{opacity:.8}
+.msg.error{border-color:var(--accent)} .msg.error .tr{color:var(--accent);font-size:1em}
+.divider{align-self:center;color:var(--muted);font-size:13px;border-top:1px dashed var(--line);padding-top:6px;width:60%;text-align:center}
+footer{display:flex;gap:8px;padding:10px 16px;background:var(--panel);border-top:1px solid var(--line)}
+footer input{flex:1;font:inherit;font-size:16px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#idle{position:fixed;inset:0;top:57px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;text-align:center;padding:16px 20px 20px;z-index:5;overflow-y:auto}
+#idle.hidden{display:none}
+#idle .big{font-size:clamp(30px,4.5vw,60px);line-height:1}
+#idle .ja{font-size:clamp(22px,3vw,40px);font-weight:900}
+#idle .ja small{display:block;font-size:.55em;font-weight:bold;color:var(--muted);margin-top:4px}
+#idle .steps{font-size:clamp(14px,1.5vw,19px);line-height:1.6}
+#idle .pill50{display:inline-block;background:var(--accent);color:#fff;font-weight:bold;border-radius:999px;padding:3px 14px;font-size:clamp(13px,1.2vw,16px)}
+#idle .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;width:100%;max-width:1500px;margin-top:4px}
+@media (min-width:1000px){#idle .cards{grid-template-columns:repeat(4,1fr)}}
+@media (max-height:820px){#idle .big{font-size:36px}#idle .ja{font-size:28px}}
+#idle .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;text-align:left;transition:border-color .4s, box-shadow .4s}
+#idle .card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#idle .card b{display:block;font-size:clamp(14px,1.3vw,17px);color:var(--accent);margin-bottom:2px}
+#idle .card ol{margin:0;padding-left:1.3em;font-size:clamp(13px,1.15vw,16px);line-height:1.45}
+#idle .hint{font-size:14px;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);max-width:640px;width:calc(100% - 32px);padding:0}
+dialog form{padding:18px 20px}
+dialog h2{margin:0 0 12px;font-size:18px}
+.row{display:grid;grid-template-columns:170px 1fr;gap:8px 12px;align-items:center;margin-bottom:10px;font-size:14px}
+.row input[type=text],.row input[type=password],.row select,.row textarea{font:inherit;font-size:14px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.row textarea{min-height:70px}
+.note{font-size:12px;color:var(--muted);grid-column:2}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+@media (max-width:640px){.row{grid-template-columns:1fr}.note{grid-column:1}.msg{max-width:92%}}
+
+/* ===== 未来（HUD）テーマ ===== */
+[data-theme="future"]{
+  --bg:#01070f; --panel:rgba(4,20,34,.82); --ink:#e8fbff; --muted:#86b9c9; --line:rgba(0,220,255,.22);
+  --left:rgba(3,18,32,.9); --left-line:rgba(0,220,255,.55); --right:rgba(8,24,52,.92); --right-line:rgba(130,170,255,.65);
+  --accent:#00e5ff; --ok:#38ffc8; --warn:#ffcc66;
+}
+#fx{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:none}
+[data-theme="future"] #fx{display:block}
+header,main,footer{position:relative;z-index:1}
+[data-theme="future"] header,[data-theme="future"] footer{background:rgba(1,10,20,.72);border-color:rgba(0,220,255,.3);backdrop-filter:blur(3px)}
+[data-theme="future"] main{background:transparent}
+[data-theme="future"] header h1{font-family:Orbitron,"Hiragino Sans",sans-serif;letter-spacing:.06em;color:var(--accent)}
+[data-theme="future"] button{background:rgba(0,40,60,.6);border-color:rgba(0,220,255,.4);color:var(--ink)}
+[data-theme="future"] button.primary{background:var(--accent);border-color:var(--accent);color:#00141c}
+[data-theme="future"] .msg{box-shadow:0 0 18px rgba(0,229,255,.12);backdrop-filter:blur(2px)}
+[data-theme="future"] .badge{background:rgba(0,229,255,.16);color:var(--accent)}
+[data-theme="future"] footer input{background:rgba(0,20,34,.8)}
+[data-theme="future"] #idle{background:transparent}
+[data-theme="future"] .pill50{background:transparent;color:var(--accent);border:1px solid var(--accent);box-shadow:0 0 12px rgba(0,229,255,.35)}
+
+/* 待機画面のレイアウト（左：コア、右：案内） */
+.idle-wrap{display:grid;grid-template-columns:minmax(300px,0.9fr) 1.4fr;gap:24px;width:100%;max-width:1700px;align-items:center}
+.idle-left{display:flex;flex-direction:column;align-items:center;gap:10px}
+#orbAnchor{width:min(40vh,100%);aspect-ratio:1}
+[data-theme="light"] #orbAnchor,[data-theme="dark"] #orbAnchor{aspect-ratio:auto;width:auto;height:auto}
+[data-theme="light"] #orbAnchor::before,[data-theme="dark"] #orbAnchor::before{content:"🎤 👏👏";font-size:clamp(30px,4.5vw,60px)}
+.idle-right{display:flex;flex-direction:column;gap:12px;text-align:left}
+.hud-main{position:relative;padding:14px 20px 14px 22px;border-left:3px solid var(--accent);background:linear-gradient(90deg,rgba(0,229,255,.10),transparent 80%);min-height:9.5em}
+.hud-tag{font-family:Orbitron,sans-serif;font-size:clamp(12px,1vw,14px);letter-spacing:.25em;color:var(--accent);margin-bottom:6px}
+#hudLines{margin:0;padding-left:1.4em;font-size:clamp(18px,1.9vw,30px);line-height:1.45;font-weight:bold}
+#hudLines li::marker{color:var(--accent);font-family:Orbitron,sans-serif}
+.caret{display:inline-block;width:.5em;height:1em;background:var(--accent);margin-left:2px;vertical-align:-2px;animation:blink .8s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.idle-right .steps{font-size:clamp(13px,1.2vw,17px);color:var(--muted)}
+#idle .idle-right .cards{grid-template-columns:repeat(2,1fr);gap:8px 20px;margin:0;max-width:none}
+#idle .idle-right .card{background:transparent;border:none;border-left:2px solid var(--line);border-radius:0;padding:1px 10px;box-shadow:none}
+#idle .idle-right .card b{font-size:clamp(12px,.95vw,14px);margin:0}
+#idle .idle-right .card ol{font-size:clamp(12px,.9vw,14px);line-height:1.35;color:var(--muted)}
+#idle .idle-right .card.cur{border-left-color:var(--accent)}
+#idle .idle-right .card.cur ol{color:var(--ink)}
+body.idle footer{visibility:hidden}
+#idle{justify-content:flex-start!important}
+#idle > .idle-wrap{margin-top:auto}
+#idle > .idle-foot{margin-bottom:auto}
+@media (max-height:820px){#orbAnchor{width:min(30vh,100%)}.hud-main{min-height:6.2em;padding:8px 16px}#hudLines{font-size:clamp(15px,1.5vw,22px);line-height:1.3}.idle-right .steps{display:none}#idle .idle-right .card ol{line-height:1.22;font-size:12px}#idle .idle-right .cards{gap:4px 16px}.idle-right{gap:8px}}
+.idle-foot{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px}
+@media (max-width:1000px){.idle-wrap{grid-template-columns:1fr}#idle .idle-right .cards{grid-template-columns:1fr}#orbAnchor{width:min(32vh,70vw)}}
+#chara{position:fixed;left:0;top:30vh;height:min(22vh,190px);z-index:6;pointer-events:none;opacity:0;filter:drop-shadow(0 0 14px rgba(80,160,255,.8))}
+#chara.fly{animation:fly 2.6s cubic-bezier(.45,.05,.55,.95) 1}
+@keyframes fly{
+  0%{opacity:1;transform:translateX(105vw) translateY(0) rotate(-6deg)}
+  25%{transform:translateX(75vw) translateY(-3vh) rotate(4deg)}
+  50%{transform:translateX(45vw) translateY(0) rotate(-4deg)}
+  75%{transform:translateX(15vw) translateY(-3vh) rotate(4deg)}
+  100%{opacity:1;transform:translateX(-30vw) translateY(0) rotate(-6deg)}
+}
+[data-theme="light"] #chara,[data-theme="dark"] #chara{display:none}
+/* 明るい煙の上でも文字が読めるように、案内の後ろに暗い下敷きを敷く */
+[data-theme="future"] .idle-right{background:rgba(1,8,16,.66);border-radius:14px;padding:14px 18px;box-shadow:0 0 40px rgba(1,8,16,.6)}
+[data-theme="future"] .idle-left .ja{background:rgba(1,8,16,.55);border-radius:14px;padding:6px 18px 8px;box-shadow:0 0 30px rgba(1,8,16,.6)}
+[data-theme="future"] .idle-left .ja,[data-theme="future"] .idle-left .ja small{text-shadow:0 0 12px rgba(1,8,16,.95),0 0 4px rgba(1,8,16,.95),0 0 2px #01060d}
+[data-theme="future"] .idle-foot .hint{text-shadow:0 0 6px #01060d}
+
+/* ===== スマホ版の追加 ===== */
+#face{display:none}
+body.face main{display:none}
+body.face #face{display:flex;flex-direction:column;flex:1;min-height:0;position:relative;z-index:1}
+body.face footer{display:none}
+#face .half{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px;overflow:hidden}
+#face .half.cust{transform:rotate(180deg);border-bottom:2px dashed var(--line)}
+#face .who{font-size:12px;letter-spacing:.2em;color:var(--accent);font-family:Orbitron,sans-serif;margin-bottom:4px}
+#face .lines{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;overflow:hidden}
+#face .ln{white-space:pre-line;font-size:calc(19px * var(--scale));line-height:1.35;color:var(--muted)}
+#face .ln.last{font-size:calc(30px * var(--scale));font-weight:bold;color:var(--ink)}
+#face .ln small{display:block;font-size:.55em;font-weight:normal;color:var(--muted)}
+#face .ph{color:var(--muted);font-size:16px;text-align:center;margin:auto 0}
+body.nofx #fx{display:none!important}
+body.nofx[data-x]{}
+html[data-theme="future"] body.nofx{background:radial-gradient(ellipse at 30% 40%,#0b2a5a 0%,#04122a 45%,#01060d 100%)}
+@media (max-width:700px), (max-height:500px){
+  header{padding:6px 10px;gap:6px}
+  header h1{font-size:15px}
+  header h1 small,#stats,.meter{display:none}
+  header button{padding:5px 9px;font-size:13px}
+  #idle .idle-right .cards,#orbAnchor,.idle-right .steps{display:none!important}
+  #idle{padding:10px}
+  .idle-wrap{gap:10px}
+  #hudLines{font-size:18px}
+  .hud-main{min-height:auto}
+  main{padding:12px 10px}
+  .msg{max-width:94%}
+}
+body.face header{order:3}
+body{padding-bottom:env(safe-area-inset-bottom)}
+</style>
+</head>
+<body class="idle">
+<canvas id="fx"></canvas>
+<img id="chara" alt="" src="data:image/webp;base64,UklGRn4fAABXRUJQVlA4WAoAAAAQAAAAjAAA7wAAQUxQSEkJAAABsIb//3m32ed7gi5euTVogyJJZ9vlvNXmWM2ubRuzzdrt7LRjMd1tY5bnfD8PcpKT8////r9bTyJiAuDCqGueGFX3ox++IS1aaht10SOjR40aNeqJayJhYBFEtttQUVn3VcXfv/zIfffXfN+DH5RUVi9ff1OSiGEEQGT7LQGG+UhlbauUwf15o5pBzILYKzrfs8VPDS9D1eBk4ZRUiFFienx2qMjPsGvtWbOyYEoqxBiCmB7f0s3KwilpcL+IVMMpPb+jqrqHysKpae4D4PP5IpsO+JbuL5yWBnGVSIOstsMeGPnQ6gPqPmXhtDSIuAgtpmzYXV5ZWeWnCZWF09LgVhFB1oJSBlcTUFmw4KomUe4A0GJBKTUoDak88s1zXWIdJ4LI2JjWC8uoNO93PWOcBtTvM3PG2yVUmlaV/L5njLOimp/70G+BgFJpYuVHWRAHRVz36lcHaW7lzlwnRV63zk+TK3/tHAmnCpq94qeqwciT2zpFOSd3J5WGD2zvFOWc7eajf3s7nzhlhwfQ/3I6xBGSs90DlPkTkuEIXPSVB5A8PCEZEjZB+pxSb+DhicmQMAnSZxfTG5X5E5MhYRGkzy6mVyrzJ6ZAwiDImF1M9Qoq8yemQOpMkDGnhErvVOZPSoHUFTLmFFPppcr8SSmoUwEy55ZQ6bX5k1PqBDFtVxfRe5UFk1LrQBr0+vIkvVhZMK6hSCg5038J0JuVX1+IULKXV1C9SovGNUHts1dUUOnd/3qmMaQW2csrqPRuZd5VtcleUUFPV/2nG2rOXlFBj+OxRU0gQXJWVtDrlbuvD5azooIWcLBzNcldWUEruLNaw1mVVHtIX8sALWIN1SY+sYu1VpH2nlXE3n2Aag2C5u9bxelvWEXy21bRaJXSGoDIG3f4LQJRgw5RrUHQbr8V3FFDRys41L2GDhZAHpmcALEG5VvJVvHV5VZR0NcqivoD/09SaBfFA2xCv20LsQVl6WMJgD0cvANiE50lWPt9VnAHgp2xwQYKBvgQJGmR0vtPfnhZRJCE+TbA4++daxHK8vsjqiUusgGq/+3zAES0/ZRWwKKHgIjr15+whKpRiLx+o5+WUPlM1PUb/bSH5i8FaBFnbKNaRO5mqzhrq0VUjer2u0XkD3260iI+v+wZe6B/6Wn2oFo1IsIi+MstGFVlC9w7rD7uOaiW8PuwJOCiXbQAVf4+NAlAo0llVI9TknuHJkEAyZpfSvUuVVVWHfji/iQIqmfOK6GqqjdVr1h10wVJqDlzXglJalCPKfjg+RdeGp8DQGoQZI179+1P/qH3Krdf3KBxowQRQS1FElOSW4z8eP369eu2F3qI8sTsJNR1fHpmZlb6VduoHlI21CciEpKICII2W+Mpu9tBUMciIj7JXOsp67Lqrrogw1vWZvznJnOdVTR90U/v0HABUSPLqZ7BNenhQuc/vYPF4+uHSZC70TuKZ6UjzILE8aX0SP+brSBhgshZ66heoMwfHCEIG+ovD9Ab9rZF+IB6w4upHsDKFZlOEFzxLb0w8O5ZInDCqSP2mU95sJ8PToCg8TK/B+w4GwJnRAzJp5pu79BEh0CQ/bafRlcen9kAAqdGXrPmuOH2doaTfR3zqOZSHpnexEmCpi8FaLLiAXB2dPutAaMNEmchsv0Wv8kGwOmR7becNFfp0AinIbLDp2oo8uT6OxMdJoib5TeWBta2hjgsZrLBuLON42KnWkXMZJP9MSQWDqu/0Fyk/tgv1lGI67+HRs/rF+uk+P55NHxevzjHSHSvPBo/r1+cQwRnr6Maj3m9Y5yB1svKPUD5bjOIAyR7eTk9UPl7nxiEXZC8oIKeqIGvOknYEDPwL6o3MLCqKSQ8grM2qdIblV+eG762v9M7vjk/TILoR0pt4tQlSq90xFkbqRbRYb9VdDzw34Gv7eLbCyyC+lGrsHX6w0O+uK0ewiu46nuvUBYMr4ewJb9Ej1TuOgcSttipJ6ke8XZq2ADf9Zv89ELVvL4xcGBk200nPEBZ9GAcHBlx+y+qxuOR51pCnCDI3k7zVb1wlk/gzEZTSqhGU1a9cCacmzGnmGoyHnnhTDg5fXYx1Vx6eNWZcLIgY3Yx1Vg/DssQR0GQPruYaqbAD31j4TAI0mcV08TKwpGxEDhdkD7pZ7+RDnSAD84XaXDn9hNqok4QFwCIvu6VShN1dIkIehym2gIEXQ8ZqGhoNKyB1BUNINagfKGhVTzvnu6HTfRcA3cI4sdX0bjKt5u7JfktqoF+6eCWSz43UsWTsXBn33wDUfXV0yGuGFhsJL6fZhW/9qkHa6Dq22kQNwwwFNdnuiJqZJmh1rlB0PTFAE3smtytVGsAuh6wCd/ISqsY8e/R+iw3yHBj7W7nhnpPHjFV+VCB0wXpbyuNrDwxuz7EcW12UY1E5abWLsjdaa6duS7I2WGuHW644juLQMSwEnsQRD1z3CqePvZv0na72OWCyCeOMWAiVQ282dxpgLT7TElV45C6tUM0nH/K7Z+dUNaoaopjv33/XodIuLFexwnPf/vnUaoqjXnsnZsuaBUNd/pOaXrJHZOWLF686LXdB48ZIbDmErg8LjExMSHtml5r/O5THh8TDZ+4RkQEwSMeraK678hjkRC4WoL7RlS6j/5NVwvM6BtpAP+W9lGwBWXFg1Gwh8Ce22EPgV29ThNrOLnz5iiY023Kf/pHwSJ+uhI+kwwrd9kv10DMIWi/x2WfXWCWFhtcRf/ihmZptPA43as8PMhnEsB3TxnVRZ9fAIFRO/ygrlEWPHmqaZKeKaeGR1W1zr44FwKjCjr/E66gqnWzM9c4cv6O0LT2/uPHjx/3s06VO9sYB/UXnGQ4/WvGjhk7eunne4/Wya4zTAP4+h3SgNaaRb/V/OverTdHR9eLanzOTW8eUw1tbUvjCK7/lSHue+q6a2u+7vx4BL/2a4aiPDYp3kApUw/kH675UP6ekfVRe6nuk/jhBxhS5XCBgVNv6dG9lj3a1YfUGjU3eGBfaCMjTBS6oI7rT6ikhjBcTCShoq4FPQtCOTohHmIep4r0CoHUH/vEwrPQu0BDIH/sG+tdd/7FQCj8sW+cZ2UsLKOGoPz0YognAWixsIxa+4D+eaN3oeWicoa6v713CVpM3VJ9228VlUGLV2Z5F4AmuW3atGlzVpenR1Uf/cBZPoQdAFZQOCAOFgAAsFkAnQEqjQDwAD5JHoxEIqGhGir9yCgEhKANCIR86fz/m5ci9ifs37vwNlgeWj0d5wv+N6rP1D7Cn6x9PHzbeaz6hfON6rH0AP1V9Ov2h/3P9HzMRvRp5L/mvtR9O/J77B/df235d0Tv5h+Df3Hnv4O/KDUI/If6H/nfzF41kBP6V/df+P4ouvetb+kewT5MX+Z/7fP99bf+H3Ff5t/Zv992Bf3O9hv9MltZOXKiokfe8T7p4NkqPuzsAG5SkJTWk9cbxDUpBIY2P86fLr3B4YkuxqfDEWrVyRPhn8wniBfXJWsZRAp5w8opPcEi9uu5oh+uu1K/YcUQnt+om+kdBV2FOZX/UDs95nm2odAdi6CRGjr0GWkwRdudx8ctMJri5FX3e4dEu6mvIimm84rU9bIxAQqbh0Odhh+kkWDibx/jOihc04KW71907PtLb/vHrhioQzjNNAv+c91GBRXzw3xKiWYGPFb4mfnBywarnxK/ug9qOa7t98QPqjzbIa/vu1RNpsmTMCJdurnbrKq/Zso3eBysrmNCwO78z5y3Xh+vmqa4ILg85ofvbd1NzIITBE35gAzBRgGElnvr+OZ6nBlBer2CuWBZ4W82u2BCBYJ1T2PMNDqZpkXsriwqjNNrUvyyg19vloyAy/r+Ts5Rc9Kq4xVG4opTwdaT1Xrl0FfTlPSIancl/H0QAu2svx+ZBU5dQ6EtnKi+aKMZ8vbHwSFLYvrz4v0cMgU0EieP4Hd106xvrYnRUhez5iwaGjpkBbant53DcR9HUz0McXs0bEFVMSdHJ7ckVVM6O4HSE6TQ/gd82/JFTOtkDNT01v48bgvDWWPomEt8iFNU7DlPrsDqZXGaYAI+xAO1ntcrOds+v7kHwTtDmmP6SKTVe+a5Eg03cy0hDNAZkZ8PoLRQ5TAfxn8fT/iMK0Rtf7uo/8sxo/PmxXiPnERmnWBEZ9U+tj4KgryAAP7+fJfdiZ+kt8mookZEFnB6SJ6dOWrjNOgx8yAsXeHMz+z29oyEio8IEYYMDx8B3p+YZ9Y17+7iCq9KgLdwGJCLfyFZkBMWAkmcn2NlGmvWz+yxAXF4ZZPONv8ghUZTIqcn5+u7lU63fcU4nd1kNyZzMDQsmlDspYPOwiPYrkE1xw93pI94yJX99DbVWZlUUWC7Ck4pCV2V2DJpFLN5xMKP8lNAJExuNBssHJ8PPwLW/AFleQAIaHnG/NyKv6imm1I4Tn1f9Q1NMraoNxqnjYGa2MfUIILAtsHXYo1GjmbYMPQsmBssOUNL5PZHFI1OU4N4RAM9mguzUy3GQChzF2JxcR9MFg63C6lYt1xRk97LUi0XNh8L0CPGc2uucWE+vlAu5Xigy65CfYvh71oHL5Ocbbu3hZZIVkvNfvx4uXG5vWkOuzup2bSeMKGv3c9lu/YVhqjgnaUt1X2PqGxOYmNwVSLtgN51/SIc17xeS3VH6jWFyeMa34X4GeC2H/VxrXtsmJGJqiDuc9DuuPN7BR+rdjwLd9m94TpNfqiIN2Shcc5S8FK0WAVcVzquRVkPnk3eQ14ZWDGq9SVch+cS6CcH2dqoBNBcii/SjeTsTdKESCzj+JPPiUWUgKmwY2s2xop/d8HVRDJndkUZ5CSqLbLW0FYgw2lK0oJYpcOy40gH5XmoJHK6z4+OA4axz9rrjyD8agltTGYZ0j12jGKYnztddQPJu1I0Te/NF+0aJGVdm8yQ3L5J2sD8UHKdN8wxwgMQ50A5G3Wd2gKCoaz9eRhYI76P/HSAE86QhfFn7mdMSy0KI1HH4VhRUEX/OeplnGNAlC4DVUybi4Eg4nG+zpYZeZFpMCyGxBelW4Vld4mtSX2ZqLxCX5P67i+rac/5njVIUthwsUcc35TGFfcIWYaw1bX0rReyULY9HiPbi06x83B2FNv3NfEIbB5hCCvwqiJXFjM1q3YjvBXoNUgLpkVg4S878mlxJW+Sj1+Ps0XB0VsY7CBiMcxgvsQQOckSxEqOgwAPZF5gTTYnpPduXb+GaQOlaLEzAhxrzaGDrD275MLoSMHgQL2+sk4niY4gAY9dsCNdDoYggcMk81n2GJOnSy5Ke3lz1uQ3BLtS7MyN2uIOyvr0p9yZXWJQuiF6oSebxecywHgo9ynEOPw1JUuxAKELUtMJV8I7R63blYpz6ahi00GbzdXaQuVDdWD7+FFu010YTPMJMnXEBbNpdZa+juaxC8lANDvGcKPIK4GLMe6gkqIfFTqCpEnwu88EwEmqas6V1p04znhWHbG0Fo9fwUB0DfFoT3OMYHoC3403IyL+JpvrmzOuy/OVwNKdXq455+xVfnOOjydE03xUqaCRtk9eZY05IwKs8M8XWbLwqGbYX01q9U/elT6HC3tF50SQGLvILk0I0lcTZf45RjEiyVDzIFGQyF63LKdsO3D4S4+/70djVgWT8hF78oT5ZIk6A0dlT5hFPEA8hVFIi/GJgfxJXBJnQvvHeFnbgtDp3nA98Sz00ZzJ7aaO8HTL5/ZWHhUpQmPmuRTT8e6Z7/8PLVIs3x7/jiPepirZOYkyUrw2VVreUyb+wguQk21LpfQNs6m6cX6/9/CYgWYNGvXlTACSHijtutbfu/i/0HkkMXidxY60zrcIRfNrZ62wLLr7N831X8YfR9IXcf1QaUJlBjz5jW08Ac+dAiAGgljLy4if6A7zzEt5GcMU0oPoezZNLa7p9Zla5OH2FHa4b4UEUBpAV5HTI1FwsOcebew+7gv8V8+2rPcZXxssZg2yllYI+U2BaO1KjVr8RgPG8qInBpzyk41Rku3A0vo/wCuyLxkhP3TVkP/xImUnExFy07k8iK4e+/kf+lIOXVWa9yBq/KAXjEpvwJn6SoDyRU4WpgcDGRedzp+qTSsTM+Met79LbssZs+8YzwPg6vfW7a53JYbJg0JpcCE3tbGjCEZFR1fkRLn0b27VRx8nleuZOiS2ZryBEdS7/kT3BprR31fCHugnRlT4sWg02pd2dOK5/k4wBD24EP0b7wKrF+aJVlfzFfwjuL543jIcXtIjdjamFjHnUJiHamcUkeS0/ZoCvBDee3BbRmf1u9Ut+qpKenAonzKg+cccIuxw67umZkG/fvX5c3Lt3/1MJhRolT9Kzxi+HZzYsBdW9bQZ2RE1VIBfaAZzbS1VYIgYBGZ0BQ7J+ssrcljEMh8+mrmcnfOeHej/j47VjM3kJjH2wvzMW+flLwNojhm/J35bLA7IevdxPLo1CpxauYWzZJUxJoNipLKL6etYB1WWujwlOuOhGFQ9H0i99waQd8btiiVeVg8t3cAF8DkG+9wkVr4FX8LHQ7ROAif4X5os9/dasg/+I1/oa1pzKIMJMQ/Dx7YL7sftx7LStd8nGWSjho16YGLLDL61+yXLYEuQet4j+7K3isMT+gnM0r7pfpXPKrENwTQsGRxMfrGUoHSxcRMAzbJts1Z/9TX8WmgMWAgrJoMIafPgXoMD+gB890+XvlMaRAEfcAHPeoT2GiZRaEu5ARYfKm2Loq6YhJrLMMhIMStDj378CEfHHXfDcJotj2phDQFTGRNo1XmLeQCJIJWrH6wRa/bXePZov25/VXhftIDMjDrm5pHib5scMUYoqqLqMZP1YUeuwYATxpAT/yZUljLWvOxbvYP7IOl/AOttLcCfxl4Is9H/Hu3LItWWYV14BxKHxiVKMZiMXR/f4PuEIVLjod9EyOdHHAhk3CmBlNeW/6Y5kx8QB+yJaJZetAadoPrZYpOvcSgQqd/LK2t4QQ6zMZ1r8yRQmvJ9v2+U8pNrYNsiv2879zXmC4+8QWQGsYKFOBoySTBkfz/j5oNKvxro8xJra+xiHJLe38LPKzLJ5WH9wnJ/f3bD7WSTRk3SYquscIwVElXOt+PbxupaHPpOnfHEKX3HDeoCxLK/w0t6JeYJw9hM4pv6wLAA3jGc3QmNBtW5ZKAQUTs53qN/+RfCH3tsYVKJl8P6Vr4Bq2GNuUZ3X5NPaEBkaqnKbLE+wnbw6PEvt1Q2TmNF3r8fzoOdtqMFzr+HI46OD4VLLpH7YsYTL6GTpsGJHqL0mS/uEGVSHCsBEnf0vRcE3XbfR62luNj6iZ/s4EP/t7+COrZp4ZWcNp8XcO1WXx0B+Kk/TRnS1q3gXH1JsDIuGH7TzLAtfKMWSjEcnVfT4i7D2ostf+xOYbw4WsEOiGt4AfPY3iYydcdAJAVmLdfFm8JgOuuN/P+iBarLWJzXzJWWXv7/4lfifYFkKLrtgyfVWNYkiJ/87i96IUBSNIdNWpzZz+n/zaUg+rkuDSDtO+2y08tQcx7mTh9BEzOCMr8wI/eNOT+2lKW0MF9lftKP9I6jt/MYi8xQvAUVQbl9nSMLGvi5lI6CzBwuxlTr6DL9Osq+uB9reYmxT9gz0EEugEo/JPNoWKZo66MsvAbjgwZRFXKXSvEUOHDdCnRgrT3W3XYUBFr4/xPAGfD37e8a9kdyBFdpCnXaqJcC3LrFoV6D1O9lpc15PU1SfXB/vGYuMULUJLnG3IBfyl6dqYgYIK4ndE1Wj9/QsKSfw1kbCZu2WgmE7NtjyEi/tFDxtkxM4U0/mR0mH0AiK7IH+X9jMZa6NkeND9v5o6tgMIzs5EIwXu+81uX1ZuL654+8SVVvS877yL47ZRww3iikVNyx1J0utus3ooIRSFcbY7rizF9V8VVdcUGscgL1YCTT1M0VcjWO2QLg4Ui/xL/WDiAdQAB9VTJVDY/oovBA5PCKoZcQhpZkiVUVLfF2pKzIFH1pREtuiHC378mxVY0Tnczr/X0nghKWOo43lkFqjVG4DP/emaKmV5hfyfYJICOi6+66ti252bxnY8/pOyp/SMljcJUa+EmQP+SoDjqH9G2Am0YXBMtoFhmbPFOXTkYHhlafIeB5i9wNMa0fpZL5iwD21UG/WbwdUtWmVBJJI5LvUej69jYGpOCWzN6zq7g9/Z0eGbInY0Jw7xYvic7jBn19Dxt11D+F6bRSASdzuDmqEksnVpwOrG7YmyqYOtAz/WdNlenFmw8UOyZ6SXangcWCuLnfu4OJZsOyUJa1l0oqFWrhE1y76YRp8eMKu65/EtPz/dYfZ1XT5P8jq9KJqiZyAJeq8ld1wr260VyfHYbbajhbWvvJJVzTzXuyXN4RFrNwo4jUQmGiHfNFtswk1KPQjQK6U4ZsWNJDXaAV/g7m8YPTqJh34RxIfbOVO8A1mJ03GlEc/ugGB38elkLurrC1r0Boa6tJJThISVNIU/97BNQx8w+08hmv06+u7gYFx+dMvmByWGjlM7hl07dRstFXtHnP1SjoT0MZoBSmaZLmZn/zAfzDcftd/L/mhdn/AJCcqKHFOmUPqs8NE2g3maHPLCKQdm/CJGa8d5v1FuK93EwstLliTLwZKD/mcvjKA4Ws0Ko3xGrjabYzn3Pi7hNbUQxg6N/ntlsUECXmp5l3sueJv5mjq1FFTx2wzU6KJOKbkU2JEChxMAw+QDwfvpF+0Mtu+/Lpv7zTQNrjCJ/Dpbt2xty3+t0Ukx+dbOJO19U17Fdv8M0K2tI/WpZxjsOK3k5aWJ4hsqa3b+nmJoSaL0FhfTXL3Gb/gSVmgv9OKI/oZ8SLwR5HOcogBqq4vmyI557PKylSY7IOhkOLUYfJZ28d1MIcAFAcyfXK8H/Y8RzCAhzEgtIdXdwZMja7vunAAfTmp1ospmnV8C8ShwtXVAPqjFa50bp78dlwHiHxoKDpbHvbrSwd5ACtHMQonfZMHlhynXSZMy4+MiamVf3Mh6u6fA09xFITq/2mmaePyRbM4cE66wazNQ5YcpiJPd0vOREDogcmzriUMqIfXfQBqXPiHgl1LMB4NP5D5VT4muQ810bPrQlWiQ42cRM3O1SMquL0e+WEveFZwFKH7Fq4kAgU0H4x2pJq9gNKElnSARhGzfVyI586x3zEElGd69UNyV7JlTGB2ghT/vnlgF4R7UntEplQSG9CZg3YKEPjvE3/sHelyyR0fPJJAh3BrODXcg1svuG2eu3OL71epbTm4PWJxDdpQb3TqHSt6V2e+qW7ndu1i8VlkdMH+5p9C/w5CsK47fnaxaQotb2KTgd1UJy+WwvryvJDMYWTbKHUBhWcDZ0vJrltLkmyL5QKXtfiL3hD04VtHZbS4RzXzL3MfOB4m+hG4Z5UyZkPCY6XQ3b+voANfk1s4gCtenqeOyjbNOpdJLnZ9h2a7YANLRloOASMqqW0s1Yvvmn6olDaqSsPqQ7TltJf+ZBuDxwqs3kAy82zKeUKiX0wBPgoHjaaLIfsHFqQXA7sntWx+JogYD/dnZbi8h/Fh2z1bEOmfXw+IbVeiPCZGcz9SBevLNYZGLDPXQAQ2sw1hwmm1HKq90Euzbuvu+R8vfNp/zHIltsNxltPCEmNgJhbCcU7EyMXixRf7Pt9yrSnbpugdjuAftDa/dn78rLx/W0hSJ+LPoKK3OB4K5/gyvfOK+VDqLRFMwrQfn4XVnDkhL3MNzkWxkw5dtwdYz06Drn8lYji+WSMEKepVd1HrhPUAfUsepkgpmqdwEN04f/8FOsT44r16BCwgIRrEA6OUCM2NBweogHeieHf9FL/Thb2+BbodiISlYFKEeYO7G6NXtuMgar/2+0r5PLA37MMY2TfAMRaB9UNborr/42PPlLPvTqi3AE97ObPI9qpXPrkeuU1ftMUtnvFFLyk1OjdwgFjunc+/w55ZqJfbnqMmpw3BdA/8z3f5bKO32EU/sKHDjYhDCWTwbTn9ZWXI3NxBzrwCQ2872Ca9znA2/okb7494lKJoRdOoNeDYLs0Myl8bIMeNR2y4dk1zs2h9iQ5BKG/QFfml3ZTBXwcoTJ0bVcEHkAuqzk0zHwiKqfaRrQAAXcJAarfwQyVOeChtz6jfSTKP/y2U4O24+dT9eJHf2F5IfsQZe9eKHj9x/0zv65TLQv87WoNpTWeotomdC3KumxdmY19l0aQS6bFMwxpJOHdIXhCM1ZwEy4GHPwRPsLc9gwOUFNRLkwdNLX7H1t6NWnK8u+ZUFB2CUAhfRtl7T4OlQ/8cSL6n/PQgEYolmgNN/Salxjnh6bc2sidGuWCkwVP7aaHa5SSnmynepchUFjrfVo7LUIQqXXW/sFYRheOnvwPMi3yN3DP8WUUKtjkHj53WIJ7z7ckud7HMQokNU+vi2twf3KWLVX2YI944Z0PZyuA3yA+tD3wgBB9rD1JkKGPnwKdN2YSjlekZ6+8mgLntsYNpNnRkNVT1hgCWclkoydGnl435Zmjwfh/9F0kVFDa/DX/pMf5qpH+dmrhUn+Lm7/4jN9tjkWYMkR+yLIKWUL3wNVWKx2ASFwq2uogx9BVmh0C37hamwJGcICCtQ0z8j/+0seKT/Ai87sBSAqPfk3e1KllXhrfUpJvB+1cP4+8bgTxR6TX/wm2bLLwdhXEcSzz6J7BF5Me5FjxHRe+SwnckwB6CsXuHQGilFEqkI9GeWifY/eXkN28wuh5E2kjP8dmqYz3FO8dz324ff/CXktXxy+vYQJX+ZowF90/AYkAAAAA">
+<header>
+  <h1>AI翻訳 ハヤト<small>Live Translation</small></h1>
+  <span id="status" class="pill idle">停止中</span>
+  <div class="meter" title="マイク音量（赤線＝声と判定する境目）"><i id="lv"></i><b id="th"></b></div>
+  <span id="clapInd" title="拍手を検知すると表示されます" style="opacity:0;transition:opacity .3s;font-size:18px">👏</span>
+  <span id="stats"></span>
+  <span class="spacer"></span>
+  <button id="btnToggle" class="primary">開始</button>
+  <button id="btnFace" title="スマホを2人の間に置いて向かい合って使う表示">対面</button>
+  <button id="btnFull">全画面</button>
+  <button id="btnSettings">設定</button>
+</header>
+
+<main id="chat" aria-live="polite"></main>
+<section id="face" aria-live="polite">
+  <div class="half cust"><div class="who">GUEST</div><div class="lines" id="faceC"><div class="ph">Clap twice, then speak in your language</div></div></div>
+  <div class="half shop"><div class="who">店主</div><div class="lines" id="faceS"><div class="ph">お客さんの言葉は、ここに日本語で表示されます</div></div></div>
+</section>
+
+<footer>
+  <input id="typed" type="text" placeholder="うるさくて聞き取れない時は、ここに入力してEnter（日本語でも外国語でもOK）">
+  <button id="btnSend">送信</button>
+</footer>
+
+<div id="idle">
+  <div class="idle-wrap">
+    <div class="idle-left">
+      <div id="orbAnchor"></div>
+      <div class="ja">手を2回たたくと翻訳スタート<small>Clap twice to start translation</small></div>
+      <span class="pill50">50+ LANGUAGES ・ 50以上の言語に対応</span>
+    </div>
+    <div class="idle-right">
+      <div class="hud-main"><div class="hud-tag" id="hudLang">ENGLISH</div><ol id="hudLines"></ol></div>
+      <div class="steps">マイクの前で手を2回たたき、母国語で話すと日本語に翻訳されます。間違えたら、もう一度話してください。</div>
+      <div class="cards" id="cards"></div>
+    </div>
+  </div>
+  <div class="idle-foot">
+    <button id="btnPrepare" class="primary">タップしてマイクを準備（最初に1回）</button>
+    <div class="hint" id="idleHint">スペースキーでも開始できます</div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="frm">
+    <h2>設定</h2>
+    <div class="row"><label for="apiKey">OpenAI APIキー</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-..."></div>
+    <div class="row"><span></span><label><input id="remember" type="checkbox"> このPCに保存する</label><span class="note">保存しない場合は、ページを開くたびに入力が必要です。</span></div>
+    <div class="row"><label for="deviceId">マイク</label><select id="deviceId"><option value="">既定のマイク</option></select></div>
+    <div class="row"><label for="stereo">マイク2本（左右分離）</label><select id="stereo"><option value="0">使わない（言語で左右を振り分け）</option><option value="L">使う：左=店主 / 右=お客さん</option><option value="R">使う：右=店主 / 左=お客さん</option></select><span class="note">ステレオ出力対応のワイヤレスマイク（2人用）を使うときに選びます。</span></div>
+    <div class="row"><label for="noiseSuppression">ノイズ抑制</label><select id="noiseSuppression"><option value="1">オン</option><option value="0">オフ</option></select></div>
+    <div class="row"><label for="sensitivity">声の感度（1〜10）</label><input id="sensitivity" type="range" min="1" max="10" step="1"><span class="note">周りの雑音まで拾うなら下げ、声を拾わないなら上げます。</span></div>
+    <div class="row"><label for="silenceMs">発言の区切り</label><select id="silenceMs"><option value="500">0.5秒（速い・途中で切れやすい）</option><option value="700">0.7秒（標準）</option><option value="1000">1.0秒</option><option value="1300">1.3秒（ゆっくり話す人向け）</option></select><span class="note">この時間だけ声が途切れたら、発言が終わったと判断します。</span></div>
+    <div class="row"><label for="clapPeak">拍手の感度</label><select id="clapPeak"><option value="0.015">とても高い</option><option value="0.03">高い（小さな拍手でも反応）</option><option value="0.06">標準</option><option value="0.12">低い（大きな拍手のみ）</option><option value="0">拍手を使わない</option></select><span class="note">拍手を聞き取ると、画面上部に👏が表示されます。1回ずつ👏が出るのに開始しない場合は、手を叩く間隔を少し詰めてください。</span></div>
+    <div class="row"><label for="coughGuard">咳よけ</label><select id="coughGuard"><option value="1">オン（咳やせきばらいで開始しにくくする）</option><option value="0">オフ（拍手に反応しにくいときはこちら）</option></select></div>
+    <div class="row"><label for="sleepMin">自動で待機に戻る</label><select id="sleepMin"><option value="2">2分間 会話がなければ</option><option value="3">3分間 会話がなければ</option><option value="5">5分間 会話がなければ</option><option value="0">戻らない</option></select></div>
+    <div class="row"><label for="farewellEnd">「ご来店ありがとうございました」で終了</label><select id="farewellEnd"><option value="1">使う（訳を6秒表示してから終了）</option><option value="0">使わない</option></select></div>
+    <div class="row"><label for="jpOnlySec">日本語だけが続いたら終了</label><select id="jpOnlySec"><option value="60">外国語が60秒聞こえなければ</option><option value="90">外国語が90秒聞こえなければ</option><option value="120">外国語が2分聞こえなければ</option><option value="0">使わない</option></select><span class="note">お客さんが帰ったあと、日本人同士の会話が翻訳され続けるのを防ぎます。</span></div>
+    <div class="row"><label for="defaultLang">最初の訳し先</label><select id="defaultLang"><option value="en">英語</option><option value="zh-CN">中国語（簡体字）</option><option value="zh-TW">中国語（繁体字）</option><option value="ko">韓国語</option><option value="th">タイ語</option><option value="vi">ベトナム語</option><option value="es">スペイン語</option><option value="fr">フランス語</option></select><span class="note">お客さんがまだ話していない状態で、店主が先に日本語で話したときの訳し先です。</span></div>
+    <div class="row"><label for="glossary">お店の用語集</label><textarea id="glossary" placeholder="例：&#10;正絹 = genuine silk&#10;羽織 = haori jacket&#10;値引き不可"></textarea><span class="note">商品名や言い回しを書いておくと、翻訳がそれに合わせます。</span></div>
+    <div class="row"><label for="sttModel">音声認識モデル</label><input id="sttModel" type="text"></div>
+    <div class="row"><label for="trModel">翻訳モデル</label><input id="trModel" type="text"></div>
+    <div class="row"><label for="fontScale">文字の大きさ</label><select id="fontScale"><option value="0.85">小</option><option value="1">標準</option><option value="1.25">大</option><option value="1.5">特大</option></select></div>
+    <div class="row"><label for="view">表示のしかた</label><select id="view"><option value="list">会話の一覧（モニターに映す・PC向け）</option><option value="face">対面（スマホを2人の間に置く）</option></select></div>
+    <div class="row"><label for="fx">背景の動き</label><select id="fx"><option value="on">あり（PC向け）</option><option value="off">なし（スマホ向け・翻訳を最優先）</option></select><span class="note">「なし」にすると、画面の処理をすべて翻訳に回します。</span></div>
+    <div class="row"><label for="theme">表示</label><select id="theme"><option value="future">未来（HUD・動く背景）</option><option value="light">明るい（屋外向け）</option><option value="dark">暗い</option></select></div>
+    <div class="actions"><button value="cancel" formnovalidate>閉じる</button><button id="btnSave" value="save" class="primary">保存</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const chat = $('#chat');
+
+/* ---------------- 設定 ---------------- */
+const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const DEFAULTS = {
+  apiKey:'', remember:false, deviceId:'', stereo:'0', noiseSuppression:'1', sensitivity:5,
+  silenceMs:'700', clapPeak:'0.06', sleepMin:'3', jpOnlySec:'90', coughGuard:'1', farewellEnd:'1', defaultLang:'en', glossary:'',
+  sttModel:'gpt-4o-mini-transcribe', trModel:'gpt-4o-mini', fontScale:'1', theme:'future', fx: IS_MOBILE ? 'off' : 'on', view:'list'
+};
+const KEY = 'furima-translator-settings';
+let S = {...DEFAULTS};
+try { const j = localStorage.getItem(KEY); if (j) S = {...DEFAULTS, ...JSON.parse(j)}; } catch(e) {}
+if (S.clapVer !== 2) { S.clapPeak = ({'0.15':'0.03','0.25':'0.06','0.4':'0.12','0':'0'})[S.clapPeak] || '0.06'; S.clapVer = 2; try { persist(); } catch(e) {} }
+if (S.themeVer !== 1) { S.theme = 'future'; S.themeVer = 1; try { persist(); } catch(e) {} }
+function persist(){ try { const o = {...S}; if (!o.remember) o.apiKey = ''; localStorage.setItem(KEY, JSON.stringify(o)); } catch(e) {} }
+function applyLook(){
+  document.documentElement.style.setProperty('--scale', S.fontScale); document.documentElement.dataset.theme = S.theme;
+  document.body.classList.toggle('nofx', S.fx === 'off');
+  document.body.classList.toggle('face', S.view === 'face');
+  const b = document.getElementById('btnFace'); if (b) b.textContent = S.view === 'face' ? '一覧' : '対面';
+}
+applyLook();
+
+const FIELDS = ['apiKey','deviceId','stereo','noiseSuppression','sensitivity','silenceMs','clapPeak','sleepMin','jpOnlySec','coughGuard','farewellEnd','defaultLang','glossary','sttModel','trModel','fontScale','theme','fx','view'];
+function openSettings(){
+  for (const f of FIELDS) $('#'+f).value = S[f];
+  $('#remember').checked = !!S.remember;
+  populateDevices();
+  $('#dlg').showModal();
+}
+$('#frm').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value === 'save') {
+    const before = S.deviceId + S.stereo + S.noiseSuppression;
+    for (const f of FIELDS) S[f] = $('#'+f).value;
+    S.sensitivity = Number(S.sensitivity);
+    S.remember = $('#remember').checked;
+    persist(); applyLook();
+    if (A.ctx && before !== S.deviceId + S.stereo + S.noiseSuppression) restartAudio();
+  }
+});
+async function populateDevices(){
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    const sel = $('#deviceId'); const cur = S.deviceId;
+    sel.innerHTML = '<option value="">既定のマイク</option>';
+    list.filter(d => d.kind === 'audioinput').forEach((d,i) => {
+      const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('マイク ' + (i+1));
+      sel.appendChild(o);
+    });
+    sel.value = cur;
+  } catch(e) {}
+}
+
+/* ---------------- 画面表示 ---------------- */
+function setStatus(kind, text){
+  const el = $('#status'); el.className = 'pill ' + kind; el.textContent = text;
+}
+function refreshStatus(){
+  if (!active) return setStatus('idle', A.ctx ? '待機中（拍手2回で開始）' : '停止中');
+  if (A.vad.state === 'speech') return setStatus('hear', '聞いています…');
+  setStatus('listen', pending > 0 ? `翻訳中（${pending}件）` : '会話できます');
+}
+let audioSec = 0;
+function refreshStats(){ $('#stats').textContent = `音声 ${(audioSec/60).toFixed(1)}分` + (typeof lastTiming === 'string' && lastTiming ? `　前回：${lastTiming}` : ''); }
+function nearBottom(){ return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120; }
+function scrollDown(force){ if (force || nearBottom()) chat.scrollTop = chat.scrollHeight; }
+function addPending(){
+  const stick = nearBottom();
+  const el = document.createElement('div');
+  el.className = 'msg pending';
+  el.innerHTML = '<div class="meta"></div><div class="src"></div><div class="tr"></div>';
+  el.querySelector('.tr').textContent = '…';
+  chat.appendChild(el);
+  while (chat.children.length > 300) chat.firstElementChild.remove();
+  scrollDown(stick);
+  return el;
+}
+function addDivider(text){
+  const d = document.createElement('div'); d.className = 'divider'; d.textContent = text; chat.appendChild(d); scrollDown(true);
+}
+function badge(text){ const b = document.createElement('span'); b.className = 'badge'; b.textContent = text; return b; }
+function fillMsg(el, r, srcText, speaker){
+  const stick = nearBottom();
+  const isJa = !!r.is_japanese;
+  const side = speaker ? (speaker === 'shop' ? 'right' : 'left') : (isJa ? 'right' : 'left');
+  el.className = 'msg ' + side;
+  const meta = el.querySelector('.meta'), src = el.querySelector('.src'), tr = el.querySelector('.tr');
+  meta.textContent = speaker === 'shop' ? '店主' : speaker === 'customer' ? 'お客さん' : '';
+  src.textContent = ''; tr.textContent = '';
+  if (isJa) {
+    src.append(badge('日本語'), document.createTextNode(r.japanese || srcText));
+    if (!(Array.isArray(r.translations) && r.translations.length)) { el.dataset.retry = '1'; const w = document.createElement('div'); w.textContent = '（訳せませんでした。もう一度お願いします）'; tr.appendChild(w); }
+    const ts = Array.isArray(r.translations) ? r.translations : [];
+    for (const t of ts) {
+      const line = document.createElement('div');
+      line.append(badge(t.lang_name_ja || t.lang || ''), document.createTextNode(t.text || ''));
+      tr.appendChild(line);
+    }
+  } else {
+    src.append(badge((r.lang_name_ja || '') + (r.lang_name ? ' ' + r.lang_name : '')), document.createTextNode(srcText));
+    const line = document.createElement('div');
+    if (!r.japanese) el.dataset.retry = '1';
+    line.append(badge('日本語訳'), document.createTextNode(r.japanese || '（日本語に訳せませんでした。もう一度お願いします）'));
+    tr.appendChild(line);
+  }
+  const del = document.createElement('button');
+  del.className = 'del'; del.title = 'この発言を消す'; del.textContent = '×';
+  del.onclick = () => el.dataset.id ? removeMsg(el.dataset.id) : el.remove();
+  el.appendChild(del);
+  scrollDown(stick);
+}
+function failMsg(el, msg){
+  el.className = 'msg error';
+  el.querySelector('.tr').textContent = msg;
+}
+
+/* ---------------- 音声処理 ---------------- */
+const A = { ctx:null, stream:null, src:null, proc:null, sink:null, rate:48000, chunkMs:42.7, t:0, nf:0.003,
+            preroll:[], prerollMax:10, vad:{state:'idle', run:0, seg:null}, clap:{state:'idle', peak:0, onset:0, last:0, cool:0, block:0, prevV:0, noise:0.002, loud:0} };
+let active = false, pending = 0, lastActivity = 0;
+
+async function startAudio(){
+  if (A.ctx) return true;
+  // iPhoneでは、音の処理はタップした瞬間に作らないと動かないため、マイクの許可を待つ前に作っておく
+  const ctx = new AudioContext();
+  try { ctx.resume(); } catch(e) {}
+  try {
+    const stereo = S.stereo !== '0';
+    A.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: S.deviceId ? { exact: S.deviceId } : undefined,
+      channelCount: { ideal: stereo ? 2 : 1 },
+      echoCancellation: false,
+      noiseSuppression: stereo ? false : S.noiseSuppression === '1',
+      autoGainControl: false
+    }});
+  } catch (e) {
+    setStatus('err', 'マイクを使えません');
+    alertBox('マイクを使えませんでした。ブラウザのマイク許可を確認してください。（' + e.name + '）');
+    try { ctx.close(); } catch(e2) {}
+    return false;
+  }
+  A.ctx = ctx;
+  try { await A.ctx.resume(); } catch(e) {}
+  keepAwake();
+  A.rate = A.ctx.sampleRate;
+  A.src = A.ctx.createMediaStreamSource(A.stream);
+  A.sink = A.ctx.createGain(); A.sink.gain.value = 0; A.sink.connect(A.ctx.destination);
+  // 録音は画面描画とは別の「音声専用スレッド」（AudioWorklet）で行う。画面が重くても音を取りこぼさない
+  try {
+    try { await A.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }))); }
+    catch (e1) { await A.ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,' + encodeURIComponent(WORKLET_SRC)); }
+    A.proc = new AudioWorkletNode(A.ctx, 'cap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit' });
+    A.proc.port.onmessage = m => processChunk(m.data.L, m.data.R);
+    A.worklet = true;
+  } catch (e) {
+    console.warn('AudioWorklet unavailable, fallback:', e && e.message);
+    A.proc = A.ctx.createScriptProcessor(2048, 2, 1);
+    A.proc.onaudioprocess = ev => { const ib = ev.inputBuffer; processChunk(ib.getChannelData(0), ib.numberOfChannels > 1 ? ib.getChannelData(1) : ib.getChannelData(0)); };
+    A.worklet = false;
+  }
+  A.src.connect(A.proc); A.proc.connect(A.sink);
+  A.an = A.ctx.createAnalyser(); A.an.fftSize = 256; A.an.smoothingTimeConstant = 0.55; A.src.connect(A.an); A.bins = new Uint8Array(A.an.frequencyBinCount);
+  A.chunkMs = 2048 / A.rate * 1000;
+  A.prerollMax = Math.ceil(450 / A.chunkMs);
+  $('#btnPrepare').style.display = 'none'; $('#idle').scrollTop = 0;
+  warmUp(true); deepWarm(true);
+  $('#idleHint').textContent = 'マイク準備OK。手を2回たたくか、スペースキーで開始します';
+  refreshStatus();
+  return true;
+}
+async function restartAudio(){
+  stopAudio(); await startAudio();
+}
+function stopAudio(){
+  if (!A.ctx) return;
+  try { if (A.proc.port) A.proc.port.onmessage = null; else A.proc.onaudioprocess = null; A.src.disconnect(); A.proc.disconnect(); A.sink.disconnect(); } catch(e) {}
+  A.an = null;
+  A.stream.getTracks().forEach(t => t.stop());
+  A.ctx.close(); A.ctx = null;
+  A.vad = {state:'idle', run:0, seg:null};
+}
+
+function threshold(){ const ratio = 6 - S.sensitivity * 0.45; return Math.max(A.nf * ratio, 0.002); }
+
+const WORKLET_SRC = `class Cap extends AudioWorkletProcessor {
+  constructor(){ super(); this.n = 0; this.L = new Float32Array(2048); this.R = new Float32Array(2048); }
+  process(inputs){
+    const i = inputs[0]; if (!i || !i.length) return true;
+    const l = i[0], r = i[1] || i[0];
+    this.L.set(l, this.n); this.R.set(r, this.n); this.n += l.length;
+    if (this.n >= 2048) { this.port.postMessage({ L: this.L, R: this.R }, [this.L.buffer, this.R.buffer]); this.L = new Float32Array(2048); this.R = new Float32Array(2048); this.n = 0; }
+    return true;
+  }
+}
+registerProcessor('cap', Cap);`;
+function processChunk(L, R){
+  const n = L.length, mono = new Float32Array(n);
+  let sl = 0, sr = 0, sm = 0, pk = 0;
+  for (let i = 0; i < n; i++) {
+    const l = L[i], r = R[i], m = (l + r) * 0.5;
+    mono[i] = m; sl += l*l; sr += r*r; sm += m*m;
+    const a = m < 0 ? -m : m; if (a > pk) pk = a;
+  }
+  const c = { mono, rms: Math.sqrt(sm/n), rl: Math.sqrt(sl/n), rr: Math.sqrt(sr/n), pk };
+  A.lastRms = c.rms;
+  const t = (A.t += A.chunkMs);
+  drawMeter(c.rms);
+  if (Number(S.clapPeak) > 0) clapScan(mono, t);
+  if (active) vadStep(c, t);
+  if (A.vad.state === 'idle') {
+    if (c.rms < A.nf) A.nf = A.nf * 0.85 + c.rms * 0.15; else A.nf = A.nf * 0.998 + c.rms * 0.002;
+    if (A.nf < 0.0003) A.nf = 0.0003;
+  }
+  A.preroll.push(c); if (A.preroll.length > A.prerollMax) A.preroll.shift();
+}
+
+let meterTick = 0;
+function drawMeter(rms){
+  if (++meterTick % 2) return;
+  const toPct = v => Math.min(100, Math.max(0, (Math.log10(Math.max(v, 1e-4)) + 4) / 4 * 100));
+  $('#lv').style.width = toPct(rms) + '%';
+  $('#th').style.left = toPct(threshold()) + '%';
+}
+
+/* 拍手：約5ミリ秒刻みの音量の山を見て、「急に大きくなり、0.15秒以内にすっと消える音」を拍手1回とみなす。
+   0.12〜0.8秒間隔で2回続いたら開始。声や咳は音が長く続くので拍手とみなさない。 */
+const SUB = 256;
+// 区間の「全体の強さ」と「高い音の強さ」を測る（拍手は高い音が多く、咳は低い音が多い）
+function hfEnergy(x, i0, i1){
+  let e = 0, d = 0, p = x[i0 > 0 ? i0 - 1 : 0];
+  for (let i = i0; i < i1; i++) { const v = x[i]; e += v * v; const q = v - p; d += q * q; p = v; }
+  return [e, d];
+}
+function clapScan(mono, tEnd){
+  const C = A.clap, subMs = SUB / A.rate * 1000, nSub = Math.floor(mono.length / SUB);
+  const floorAbs = Number(S.clapPeak);
+  for (let k = 0; k < nSub; k++) {
+    let v = 0; for (let i = k * SUB, e = i + SUB; i < e; i++) { const a = mono[i] < 0 ? -mono[i] : mono[i]; if (a > v) v = a; }
+    const t = tEnd - (nSub - k) * subMs, prev = C.prevV; C.prevV = v;
+    if (v > C.loud) C.loud = v;
+    if (C.state === 'burst') {
+      if (v > C.peak) C.peak = v;
+      if (t - C.onset <= 40) { const [e, d] = hfEnergy(mono, k * SUB, k * SUB + SUB); C.e += e; C.d += d; }
+      if (!C.half && v < C.peak * 0.5) C.half = t;                           // 半分まで下がった時刻
+      if (v < C.peak * 0.2 && t - C.onset >= 10) {
+        C.state = 'idle'; C.block = t + 80;
+        C.ratio = C.e > 0 ? C.d / C.e : 0;
+        const hfOk = S.coughGuard !== '1' || C.ratio >= 0.06;                // 咳よけ：高い音が少ない音は拍手とみなさない
+        if (C.half && C.half - C.onset <= 40 && hfOk) registerClap(C.onset);  // 鋭く減衰した音だけを拍手とする
+      }
+      else if (t - C.onset > 150) { C.state = 'idle'; C.block = t + 250; }   // 長く続く音（声・咳）
+      continue;
+    }
+    if (v < C.noise) C.noise = C.noise * 0.9 + v * 0.1; else C.noise = C.noise * 0.9995 + v * 0.0005;
+    if (C.noise < 0.0005) C.noise = 0.0005;
+    if (t < C.cool || t < C.block) continue;
+    const thr = Math.max(floorAbs, C.noise * 8);
+    if (v > thr && prev < v * 0.5) { C.state = 'burst'; C.peak = v; C.onset = t; C.half = 0; [C.e, C.d] = hfEnergy(mono, k * SUB, k * SUB + SUB); }
+  }
+}
+function registerClap(t){
+  const C = A.clap, gap = t - C.last;
+  flashClap(1);
+  if (C.last && gap >= 120 && gap <= 800) { C.last = 0; C.cool = t + 1500; flashClap(2); onDoubleClap(); }
+  else C.last = t;
+}
+let clapTimer = 0;
+function flashClap(n){
+  const el = $('#clapInd'); el.textContent = n === 2 ? '👏👏' : '👏'; el.style.opacity = 1;
+  clearTimeout(clapTimer); clapTimer = setTimeout(() => { el.style.opacity = 0; }, 700);
+}
+function onDoubleClap(){ if (!active) activate(); }   // 拍手は開始専用（咳での誤終了を防ぐ）
+
+/* 発言の自動区切り */
+function vadStep(c, t){
+  const v = A.vad, th = threshold();
+  if (v.state === 'idle') {
+    if (c.rms > th) {
+      if (++v.run >= 3) {
+        v.state = 'speech';
+        v.seg = { chunks: [...A.preroll, c], voicedMs: v.run * A.chunkMs, el: 0, er: 0, lastVoice: t };
+        v.run = 0; refreshStatus();
+      }
+    } else v.run = Math.max(0, v.run - 1);
+    return;
+  }
+  const s = v.seg; s.chunks.push(c);
+  if (c.rms > th * 0.7) { s.lastVoice = t; s.voicedMs += A.chunkMs; s.el += c.rl * c.rl; s.er += c.rr * c.rr; }
+  if (t - s.lastVoice > Number(S.silenceMs) || s.chunks.length * A.chunkMs > 15000) endSegment();
+}
+function endSegment(){
+  const v = A.vad, s = v.seg; v.state = 'idle'; v.seg = null; v.run = 0;
+  refreshStatus();
+  if (!s || s.voicedMs < 300) return;          // 拍手や物音など短すぎる音は捨てる
+  const trailing = Math.max(0, Math.floor(Number(S.silenceMs) / A.chunkMs) - Math.ceil(250 / A.chunkMs));
+  const chunks = s.chunks.slice(0, Math.max(1, s.chunks.length - trailing));
+  let speaker = null;
+  if (S.stereo !== '0') {
+    const leftShop = S.stereo === 'L';
+    if (s.el > s.er * 1.5) speaker = leftShop ? 'shop' : 'customer';
+    else if (s.er > s.el * 1.5) speaker = leftShop ? 'customer' : 'shop';
+  }
+  const sec = chunks.length * A.chunkMs / 1000;
+  audioSec += sec; refreshStats();
+  handleSpeech(encodeWav(chunks.map(c => c.mono), A.rate), speaker);
+}
+
+function encodeWav(parts, rate){
+  let len = 0; for (const p of parts) len += p.length;
+  const all = new Float32Array(len); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+  const target = 16000, ratio = rate / target, outLen = Math.floor(len / ratio);
+  const f = new Float32Array(outLen); let peak = 0;
+  for (let i = 0; i < outLen; i++) {
+    const st = Math.floor(i * ratio), en = Math.min(len, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = st; j < en; j++) sum += all[j];
+    const val = sum / Math.max(1, en - st); f[i] = val; const a = Math.abs(val); if (a > peak) peak = a;
+  }
+  const gain = peak > 0 ? Math.min(10, 0.9 / peak) : 1;
+  const buf = new ArrayBuffer(44 + outLen * 2), dv = new DataView(buf);
+  const ws = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+  ws(0,'RIFF'); dv.setUint32(4, 36 + outLen*2, true); ws(8,'WAVE'); ws(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true); dv.setUint32(24,target,true);
+  dv.setUint32(28,target*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true); ws(36,'data'); dv.setUint32(40,outLen*2,true);
+  for (let i = 0; i < outLen; i++) dv.setInt16(44 + i*2, Math.max(-1, Math.min(1, f[i] * gain)) * 0x7fff, true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+/* ---------------- 認識と翻訳（OpenAI API） ---------------- */
+const HALLUCINATIONS = [/ご視聴ありがとうございました/, /チャンネル登録/, /thank(s| you) for watching/i, /subtitles? by/i, /amara\.org/i, /字幕/, /請不吝點贊/, /訂閱/];
+const history = [];
+const activeLangs = new Map();
+let lastForeign = null, exchangeOpen = false;   // code -> {t, name}
+
+async function apiError(r){
+  let m = ''; try { const j = await r.json(); m = (j.error && j.error.message) || ''; } catch(e) {}
+  if (r.status === 401) return 'APIキーが正しくありません（設定を確認してください）';
+  if (r.status === 429) return '利用上限または残高不足です（OpenAIの請求設定を確認してください）';
+  return `APIエラー ${r.status}${m ? '：' + m : ''}`;
+}
+/* 起動直後の遅れ対策：OpenAIとの通信路を先につないでおき、40秒ごとに軽い確認を送って温めておく。
+   （最初の通信は接続の準備に時間がかかるうえ、スマホのテザリングは使わないと休止してしまうため） */
+let lastWarm = 0;
+function warmUp(force){
+  if (!S.apiKey || document.hidden) return;
+  if (!force && Date.now() - lastWarm < 30000) return;
+  lastWarm = Date.now();
+  fetch('https://api.openai.com/v1/models/' + encodeURIComponent(S.trModel), { headers: { Authorization: 'Bearer ' + S.apiKey }, cache: 'no-store' }).catch(() => {});
+}
+setInterval(() => warmUp(false), 40000);
+// 聞き取りと翻訳のAIそのものも、ごく小さな依頼を送って温めておく（1回あたりの費用は0.01円未満）
+let lastDeepWarm = 0;
+function silentWav(){ const n = 4000, b = new ArrayBuffer(44 + n * 2), d = new DataView(b), ws = (o, s) => { for (let i = 0; i < s.length; i++) d.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); ws(36, 'data'); d.setUint32(40, n * 2, true);
+  return new Blob([b], { type: 'audio/wav' }); }
+function deepWarm(force){
+  if (!S.apiKey || document.hidden) return;
+  if (!force && Date.now() - lastDeepWarm < 180000) return;
+  lastDeepWarm = Date.now();
+  const fd = new FormData(); fd.append('file', silentWav(), 'w.wav'); fd.append('model', S.sttModel); fd.append('response_format', 'json');
+  fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + S.apiKey }, body: fd }).catch(() => {});
+  fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.apiKey },
+    body: JSON.stringify({ model: S.trModel, max_completion_tokens: 1, messages: [{ role: 'user', content: 'ok' }] }) }).catch(() => {});
+}
+// 待機中も3〜4分ごとに温め直す（会話していないときだけ）
+setInterval(() => { if (!active || pending === 0) deepWarm(false); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) warmUp(true); });
+let lastTiming = '';
+async function transcribe(blob){
+  const fd = new FormData();
+  fd.append('file', blob, 'speech.wav'); fd.append('model', S.sttModel); fd.append('response_format', 'json');
+  const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method:'POST', headers:{ Authorization:'Bearer ' + S.apiKey }, body: fd });
+  if (!r.ok) throw new Error(await apiError(r));
+  const j = await r.json(); return (j.text || '').trim();
+}
+/* 訳し先 = 直近に話された外国語のうち、新しい2言語（古い順に並べる） */
+function normLang(code){
+  const c = String(code || '').toLowerCase().replace('_', '-');
+  if (c.startsWith('zh')) return /tw|hk|hant/.test(c) ? 'zh-TW' : 'zh-CN';
+  return c.split('-')[0];
+}
+function currentTargets(){
+  const list = [...activeLangs.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 2).map(([k]) => k).reverse();
+  return list.length ? list : [S.defaultLang];
+}
+// 翻訳を速くするため、AIへの指示は短く、返事も最小限の短い形にしてもらう（言語名はこちらで付ける）
+const SYSTEM_PROMPT = `Live interpreter at a Tokyo flea market stall. Owner speaks Japanese; customers are tourists (any language). Return ONLY compact JSON:
+{"x":noise?,"l":"BCP-47 code of utterance (en, zh-CN, zh-TW, ko, th, vi, es, fr, de, ja...)","j":is_japanese?,"ja":"Japanese text","tr":["text per target language"],"r":id_or_null}
+- Not Japanese: ja = its translation INTO JAPANESE (written in Japanese kana/kanji). NEVER copy the original words or leave them in English/Korean/etc.; tr = [].
+- Japanese: ja = the utterance (fix only obvious recognition errors); tr = translations into each code of t, same order.
+- Short, natural spoken style; owner's lines in a friendly polite shopkeeper tone. Keep numbers/prices exact (円 → yen).
+- Translate only what was actually said. Never guess, invent, or reuse earlier lines (h is only for resolving ambiguity). Follow glossary g.
+- If the utterance is too short or unclear to understand, translate it literally, or set x=true if it is meaningless.
+- x=true for noise, filler only, or recognition hallucinations ("Thank you for watching", "ご視聴ありがとうございました").
+- r: if this is the SAME speaker re-saying/correcting one of the messages in c (misspoken or mistranslated), its id; else null. New questions, answers or added details are not corrections.`;
+const STRICT_NOTE = `
+IMPORTANT: Your previous answer was wrong. If u is not Japanese, "ja" MUST be a Japanese translation written in Japanese characters, not the original text. If u is Japanese, every item in "tr" MUST be written in its target language, not Japanese.`;
+const LANG_JA = { en: '英語', 'zh-CN': '中国語（簡体字）', 'zh-TW': '中国語（繁体字）', ko: '韓国語', th: 'タイ語', vi: 'ベトナム語', es: 'スペイン語', fr: 'フランス語', de: 'ドイツ語', it: 'イタリア語', pt: 'ポルトガル語', id: 'インドネシア語', ru: 'ロシア語', ja: '日本語' };
+const dnJa = (() => { try { return new Intl.DisplayNames(['ja'], { type: 'language' }); } catch (e) { return null; } })();
+const dnEn = (() => { try { return new Intl.DisplayNames(['en'], { type: 'language' }); } catch (e) { return null; } })();
+const langJa = c => LANG_JA[c] || (dnJa && (() => { try { return dnJa.of(c); } catch (e) { return c; } })()) || c;
+const langEn = c => (dnEn && (() => { try { return dnEn.of(c); } catch (e) { return c; } })()) || c;
+const HAS_JA = /[\u3040-\u30ff\u3400-\u9fff]/;      // ひらがな・カタカナ・漢字
+const KANA = /[\u3040-\u30ff]/;
+// AIの返事が「訳になっていない」（原文のまま・日本語でない など）ときは、強く言い直して1回だけやり直す
+async function translate(text, speaker){
+  let r = await translateOnce(text, speaker, false);
+  const bad = r.noise ? false
+    : !r.is_japanese ? (!r.japanese || !HAS_JA.test(r.japanese) || r.japanese.trim() === text.trim())
+    : r.translations.some(t => t.text.trim() === text.trim() || (t.lang !== 'zh-CN' && t.lang !== 'zh-TW' && KANA.test(t.text)));
+  if (bad) { try { r = await translateOnce(text, speaker, true); } catch (e) {} }
+  return r;
+}
+async function translateOnce(text, speaker, strict){
+  const targets = currentTargets();
+  const payload = {
+    u: text,
+    t: targets,
+    h: history.slice(-4).map(h => `${h.who}: ${h.text}`).join('\n'),
+    c: history.slice(-2).filter(h => Date.now() - h.t < 30000).map(h => ({ id: h.id, who: h.who, text: h.text })),
+    g: S.glossary || ''
+  };
+  if (speaker) payload.s = speaker;
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method:'POST',
+    headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + S.apiKey },
+    body: JSON.stringify({ model: S.trModel, response_format: { type:'json_object' }, max_completion_tokens: 500,
+      messages: [ { role:'system', content: SYSTEM_PROMPT + (strict ? STRICT_NOTE : '') }, { role:'user', content: JSON.stringify(payload) } ] })
+  });
+  if (!r.ok) throw new Error(await apiError(r));
+  const j = await r.json();
+  const o = JSON.parse(j.choices[0].message.content);
+  // 短い返事を、画面表示で使う形に戻す
+  const lang = normLang(o.l || (o.j ? 'ja' : ''));
+  const tr = Array.isArray(o.tr) ? o.tr : [];
+  return { noise: !!o.x, lang, lang_name: langEn(lang), lang_name_ja: langJa(lang), is_japanese: !!o.j, japanese: o.ja || '',
+           translations: o.j ? targets.map((c, i) => ({ lang: c, lang_name_ja: langJa(c), text: tr[i] || '' })).filter(x => x.text) : [],
+           replaces_id: o.r ?? null };
+}
+
+let msgSeq = 0;
+function removeMsg(id){
+  if (typeof faceRemove === 'function') faceRemove(id);
+  const i = history.findIndex(h => h.id === Number(id)); if (i >= 0) history.splice(i, 1);
+  const el = chat.querySelector(`.msg[data-id="${Number(id)}"]`);
+  if (el) { el.classList.add('removing'); setTimeout(() => el.remove(), 380); }
+}
+function clearFailures(){
+  chat.querySelectorAll('.msg.error, .msg[data-retry="1"]').forEach(e => { e.classList.add('removing'); setTimeout(() => e.remove(), 380); });
+}
+async function handleSpeech(wav, speaker){ return handleUtterance({ wav, speaker }); }
+async function handleUtterance({ wav, text, speaker }){
+  if (!S.apiKey) { openSettings(); alertBox('最初に設定でOpenAI APIキーを入力してください。'); return; }
+  const el = addPending(), gen = convGen;
+  pending++; refreshStatus(); lastActivity = Date.now();
+  try {
+    if (wav) {
+      const t0 = performance.now();
+      text = await transcribe(wav);
+      lastTiming = `聞き取り${((performance.now() - t0) / 1000).toFixed(1)}秒`;
+      if (gen !== convGen) { el.remove(); return; }
+      if (!text || text.length < 2 || HALLUCINATIONS.some(re => re.test(text))) { el.remove(); return; }
+      el.querySelector('.src').textContent = text;
+    }
+    if (END_WORDS.test(text.trim())) { el.remove(); endConversation(); return; }   // 「翻訳終了」で終わる（翻訳はしない）
+    const t1 = performance.now();
+    const r = await translate(text, speaker);
+    lastTiming = (wav ? lastTiming + ' ＋ ' : '') + `翻訳${((performance.now() - t1) / 1000).toFixed(1)}秒`; refreshStats();
+    if (gen !== convGen) { el.remove(); return; }                         // 終了後に届いた結果は捨てる
+    if (r.noise) { el.remove(); return; }
+    if (!r.is_japanese) lastForeignAt = Date.now();
+    if (!r.is_japanese && r.lang && normLang(r.lang) !== 'ja') {
+      const L = normLang(r.lang);
+      activeLangs.set(L, { t: Date.now(), name: r.lang_name_ja, exch: 0 });
+      while (activeLangs.size > 2) { const oldest = [...activeLangs.entries()].sort((a, b) => a[1].t - b[1].t)[0][0]; activeLangs.delete(oldest); }
+      lastForeign = L; exchangeOpen = true;
+    } else if (r.is_japanese && exchangeOpen) {
+      // 「外国語→日本語」の1往復が成立。その往復に参加しなかった言語は、3往復続いたら訳し先から外す
+      exchangeOpen = false;
+      for (const [k, v] of activeLangs) {
+        if (k !== lastForeign) { v.exch = (v.exch || 0) + 1; if (v.exch >= 3) activeLangs.delete(k); }
+      }
+    }
+    const id = ++msgSeq, group = r.is_japanese ? 'ja' : normLang(r.lang);
+    const who = speaker === 'shop' ? 'Shop owner' : speaker === 'customer' ? 'Customer' : (r.is_japanese ? 'Japanese speaker' : (r.lang_name || 'Customer'));
+    // 言い直し：同じ言語の直前の発言を置き換える
+    const target = history.find(h => h.id === Number(r.replaces_id));
+    if (target && target.group === group) removeMsg(target.id);
+    el.dataset.id = id;
+    fillMsg(el, r, text, speaker);
+    if (el.dataset.retry !== '1') faceAdd(id, r, text);
+    if (S.farewellEnd === '1' && r.is_japanese && FAREWELL.test(text)) {   // 見送りのあいさつ → 訳を見せてから終了
+      setTimeout(() => { if (gen === convGen && active) endConversation(); }, 6000);
+    }
+    if (el.dataset.retry !== '1') {      // 訳せなかった発言は会話履歴に入れない
+      clearFailures();
+      history.push({ id, who, text, group, t: Date.now() });
+      if (history.length > 40) history.shift();
+    }
+  } catch (e) {
+    failMsg(el, e.message || String(e));
+  } finally {
+    pending--; refreshStatus(); lastActivity = Date.now();
+  }
+}
+
+/* ---------------- 待機画面の多言語案内 ---------------- */
+const GUIDE = [
+  ['English', ['Clap twice in front of the mic', 'Speak in your language — it will be translated into Japanese', 'If something is wrong, just say it again']],
+  ['简体中文', ['在麦克风前拍手两次', '用您的母语说话，会翻译成日语', '如果翻译有误，请再说一遍']],
+  ['繁體中文', ['在麥克風前拍手兩次', '用您的母語說話，會翻譯成日語', '如果翻譯有誤，請再說一遍']],
+  ['한국어', ['마이크 앞에서 박수를 두 번 치세요', '모국어로 말씀하시면 일본어로 번역됩니다', '잘못되면 다시 한번 말씀해 주세요']],
+  ['ไทย', ['ปรบมือ 2 ครั้งหน้าไมโครโฟน', 'พูดภาษาของคุณ ระบบจะแปลเป็นภาษาญี่ปุ่น', 'ถ้าผิด พูดใหม่อีกครั้งได้เลย']],
+  ['Tiếng Việt', ['Vỗ tay hai lần trước micro', 'Nói bằng tiếng của bạn, sẽ được dịch sang tiếng Nhật', 'Nếu sai, hãy nói lại một lần nữa']],
+  ['Bahasa Indonesia', ['Tepuk tangan dua kali di depan mikrofon', 'Bicaralah dalam bahasa Anda, akan diterjemahkan ke bahasa Jepang', 'Jika salah, ucapkan sekali lagi']],
+  ['Español', ['Aplauda dos veces frente al micrófono', 'Hable en su idioma y se traducirá al japonés', 'Si hay un error, dígalo otra vez']],
+  ['Français', ['Tapez deux fois des mains devant le micro', 'Parlez dans votre langue : ce sera traduit en japonais', 'En cas d’erreur, répétez simplement']],
+  ['Deutsch', ['Zweimal vor dem Mikrofon klatschen', 'In Ihrer Sprache sprechen – es wird ins Japanische übersetzt', 'Bei Fehlern einfach noch einmal sagen']],
+  ['Italiano', ['Batti le mani due volte davanti al microfono', 'Parla nella tua lingua: verrà tradotto in giapponese', 'Se c’è un errore, ripeti']],
+  ['Português', ['Bata palmas duas vezes em frente ao microfone', 'Fale no seu idioma e será traduzido para o japonês', 'Se houver erro, é só repetir']]
+];
+(function renderGuide(){
+  const box = $('#cards');
+  for (const [name, lines] of GUIDE) {
+    const c = document.createElement('div'); c.className = 'card';
+    const b = document.createElement('b'); b.textContent = name; c.appendChild(b);
+    const ol = document.createElement('ol');
+    for (const l of lines) { const li = document.createElement('li'); li.textContent = l; ol.appendChild(li); }
+    c.appendChild(ol); box.appendChild(c);
+  }
+  // 大きな案内パネルに、各言語の文を順番にタイプ表示する（押せるボタンに見えないよう、枠は光らせない）
+  let gi = 0;
+  const lines = $('#hudLines'), tag = $('#hudLang');
+  function showNext(){
+    if (active || $('#idle').classList.contains('hidden')) { setTimeout(showNext, 1000); return; }
+    const [name, ls] = GUIDE[gi % GUIDE.length];
+    [...box.children].forEach((c, k) => c.classList.toggle('cur', k === gi % GUIDE.length));
+    gi++;
+    tag.textContent = name.toUpperCase();
+    lines.innerHTML = '';
+    const lis = ls.map(() => { const li = document.createElement('li'); lines.appendChild(li); return li; });
+    const caret = document.createElement('span'); caret.className = 'caret';
+    let li = 0, ch = 0;
+    (function type(){
+      if (li >= ls.length) { setTimeout(showNext, 3800); return; }
+      const chars = [...ls[li]];
+      ch += Math.max(1, Math.round(chars.length / 22));
+      lis[li].textContent = chars.slice(0, ch).join(''); lis[li].appendChild(caret);
+      if (ch >= chars.length) { li++; ch = 0; setTimeout(type, 180); } else setTimeout(type, 28);
+    })();
+  }
+  showNext();
+})();
+
+/* ---------------- 動く背景（未来テーマ）：青白いガスの星雲・重なる波線と二重丸・左右に行き来する物体 ---------------- */
+(function fx(){
+  const cv = $('#fx'), g = cv.getContext('2d', { alpha: false });
+  let W = 0, H = 0, lv = 0, last = 0, SH = [], nSat = 660, avgMs = 8;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const gc = document.createElement('canvas'), gx = gc.getContext('2d');
+
+  // ---- 青白いガスの星雲の絵を、起動時に2枚だけ作っておく（動かすときは重ねてずらすだけなので軽い） ----
+  function makeNebula(seed, N){
+    let st = seed >>> 0; const rand = () => { st = (st + 0x6D2B79F5) >>> 0; let t = st; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const P = new Uint8Array(512), V = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { P[i] = i; V[i] = rand(); }
+    for (let i = 255; i > 0; i--) { const j = (rand() * (i + 1)) | 0; const tmp = P[i]; P[i] = P[j]; P[j] = tmp; }
+    for (let i = 0; i < 256; i++) P[i + 256] = P[i];
+    const sm = x => x * x * (3 - 2 * x);
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, X = xi & 255, Y = yi & 255;
+      const a = V[P[P[X] + Y]], b = V[P[P[X + 1] + Y]], c = V[P[P[X] + Y + 1]], d = V[P[P[X + 1] + Y + 1]], u = sm(xf), v = sm(yf);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+    const fbm = (x, y) => { let s = 0, amp = 0.5, f = 1; for (let o = 0; o < 5; o++) { s += amp * vn(x * f, y * f); f *= 2.03; amp *= 0.5; } return s / 0.97; };
+    const c = document.createElement('canvas'); c.width = c.height = N; const cx = c.getContext('2d'), img = cx.createImageData(N, N), D = img.data;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const nx = x / N * 3.2, ny = y / N * 3.2;
+      const qx = fbm(nx + 1.7, ny + 9.2), qy = fbm(nx + 8.3, ny + 2.8);          // ゆがませて、渦を巻くガスのような模様にする
+      const f = fbm(nx + 2.2 * qx, ny + 2.2 * qy);
+      const dust = fbm(nx * 1.6 + 5.1, ny * 1.6 + 1.3);                          // 暗いすき間（ちり）
+      const dx = x / N - 0.5, dy = y / N - 0.5, r = Math.sqrt(dx * dx + dy * dy) * 2;
+      const edge = Math.max(0, Math.min(1, (1.0 - (r + (f - 0.5) * 0.55)) / 0.45));   // ふちはちぎれたように薄くなる
+      let den = Math.max(0, Math.min(1, (f - 0.28) * 2.4)) * edge;
+      den *= 1 - 0.55 * Math.max(0, Math.min(1, (dust - 0.5) * 4));
+      // 濃さに応じて、深い青 → 青 → 青白い光
+      const hi = Math.max(0, den - 0.45) / 0.55;
+      const R = 30 + den * 115 + hi * 130, G = 85 + den * 135 + hi * 55, B = 205 + den * 50;
+      const i = (y * N + x) * 4; D[i] = Math.min(255, R); D[i + 1] = Math.min(255, G); D[i + 2] = Math.min(255, B); D[i + 3] = Math.min(255, den * 255 * 0.95);
+    }
+    cx.putImageData(img, 0, 0); return c;
+  }
+  const NEB = [makeNebula(7, 320), makeNebula(23, 320)];
+
+  // 衛星の形（青白い四角形・六角形・破片）を最初に作っておく
+  const SPR = (() => {
+    const list = [], S = 24, tints = [['205,225,255', '240,248,255'], ['170,205,255', '225,240,255'], ['190,215,250', '255,255,255']];
+    const mk = (draw) => tints.forEach(([base, hi]) => { const c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); x.translate(S / 2, S / 2); draw(x, base, hi); list.push(c); });
+    mk((x, base, hi) => { const h = S * 0.42; x.fillStyle = `rgb(${base})`; x.fillRect(-h, -h, h * 2, h * 2); x.fillStyle = `rgba(${hi},.75)`; x.fillRect(-h, -h, h * 2, h * 0.6); });   // 四角形
+    mk((x, base, hi) => { const r = S * 0.46; x.fillStyle = `rgb(${base})`; x.beginPath(); for (let j = 0; j < 6; j++) { const a = j * Math.PI / 3; j ? x.lineTo(Math.cos(a) * r, Math.sin(a) * r) : x.moveTo(r, 0); } x.closePath(); x.fill();
+      x.fillStyle = `rgba(${hi},.7)`; x.beginPath(); x.moveTo(r, 0); x.lineTo(r * .5, -r * .87); x.lineTo(-r * .5, -r * .87); x.lineTo(-r, 0); x.lineTo(0, -r * .2); x.closePath(); x.fill(); });   // 六角形
+    for (let v = 0; v < 2; v++) mk((x, base) => { x.fillStyle = `rgb(${base})`; x.beginPath(); for (let j = 0; j < 4; j++) { const a = j * 1.57 + (Math.random() - .5), r = S * (0.25 + Math.random() * 0.22); j ? x.lineTo(Math.cos(a) * r, Math.sin(a) * r) : x.moveTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); });   // 破片
+    return list;
+  })();
+  function resize(){
+    W = innerWidth; H = innerHeight; cv.width = W; cv.height = H;
+    gc.width = Math.ceil(W / 2); gc.height = Math.ceil(H / 2);
+    // 衛星のような物体：ガスのまわりを、それぞれ自分の軌道で同じ向きに回る（四角形・六角形・破片）
+    SH = Array.from({ length: 660 }, () => { const z = 4 + Math.pow(Math.random(), 1.6) * 30;
+      return { th: rnd(0, 6.283), orb: 0.9 + Math.pow(Math.random(), 1.2) * 2.0, yo: rnd(-0.25, 0.25), tilt: rnd(0.15, 0.6), w: rnd(0.8, 1.2),
+               a: rnd(0, 6.3), va: rnd(-.04, .04),
+               z, spr: (Math.random() * SPR.length) | 0, l: rnd(.35, .8), pts: Array.from({ length: 4 }, (_, j) => ({ a: j * 1.57 + rnd(-.5, .5), r: rnd(.5, 1) })) }; });
+  }
+  addEventListener('resize', resize); resize();
+  function spec(){
+    const idleOn = !$('#idle').classList.contains('hidden');
+    const r = (idleOn ? $('#orbAnchor') : chat).getBoundingClientRect();
+    return idleOn ? { x: r.left + r.width / 2, y: r.top + r.height / 2, R: Math.min(r.width, r.height) * 0.75, a: 0.5 }
+                  : { x: r.left + r.width / 2, y: r.top + r.height / 2, R: Math.min(r.width, r.height) * 0.55, a: 0.45 };
+  }
+  // ガスは半分の解像度の裏キャンバスに10枚重ねてから、1回で拡大して貼る（ふんわりしたガスなので見た目は同じで、負担は約1/4）
+  // 星雲の1枚を、位置・大きさ・わずかな傾きを変えて描く（座標は半分の解像度に合わせる）
+  function layer(img, x, y, size, rot, alpha){
+    const c = Math.cos(rot), s = Math.sin(rot);
+    gx.globalAlpha = alpha; gx.setTransform(c * 0.5, s * 0.5, -s * 0.5, c * 0.5, x * 0.5, y * 0.5);
+    gx.drawImage(img, -size / 2, -size / 2, size, size);
+  }
+  // 衛星1つを描く（奥にあるときは小さく薄く、手前では大きく濃く）。
+  // 形はあらかじめ小さな絵（24px）にしておき、貼り付けるだけにして負担を抑える。画面外・ほぼ見えないものは描かない
+  function drawSat(p){
+    const sz = p.z * p.sc;
+    if (p.sx < -sz || p.sx > W + sz || p.sy < -sz || p.sy > H + sz) return;   // 画面の外
+    const al = Math.min(1, p.l * (0.2 + 0.8 * (p.sc - 0.1) / 1.4));
+    if (al < 0.04) return;                                                     // ほぼ見えない
+    g.globalAlpha = al;
+    if (sz < 3) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#cfe2ff'; g.fillRect(p.sx, p.sy, sz, sz); return; }   // 遠くの小さいものは点で描く
+    const c = Math.cos(p.a) * p.sc, sn = Math.sin(p.a) * p.sc;
+    g.setTransform(c, sn, -sn, c, p.sx, p.sy);
+    g.drawImage(SPR[p.spr], -p.z / 2, -p.z / 2, p.z, p.z);
+  }
+  function frame(ts){
+    requestAnimationFrame(frame);
+    if (document.documentElement.dataset.theme !== 'future' || document.hidden || S.fx === 'off') return;
+    const busy = active && (pending > 0 || A.vad.state === 'speech');
+    if (ts - last < (busy ? 66 : 33)) return;   // ふだんは30コマ/秒、聞き取り中・翻訳中は15コマ/秒に下げて処理を優先
+    last = ts;
+    const t0 = performance.now();
+    const t = ts / 1000;
+    // 声・音の大きさ（周りの雑音レベルを差し引き、声や音がしたときだけ反応）
+    const rms = A.ctx ? (A.lastRms || 0) : 0, nf = Math.max(A.nf || 0.002, 0.0008);
+    const target = Math.max(0, Math.min(1, (Math.log10(Math.max(rms, 1e-5)) - Math.log10(nf * 2)) / 1.2));
+    lv += (target - lv) * (target > lv ? 0.45 : 0.06);
+    const o = spec();
+
+    g.fillStyle = '#01060d'; g.fillRect(0, 0, W, H);
+
+    // 波線：15本それぞれに、すぐそばを2本の細い線が重なって走る
+    const n = 15, gap = Math.max(20, H * 0.044), top = H * 0.5 - gap * (n - 1) / 2;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < 3; j++) {
+        g.lineWidth = j ? 0.6 : 1;
+        g.strokeStyle = `rgba(175,205,255,${(j ? 0.06 : 0.11) + 0.04 * Math.sin(i * 0.7 + t) + lv * (j ? 0.24 : 0.5)})`;
+        const off = j === 0 ? 0 : (j === 1 ? 3.5 : -4.5), ph = j * 0.9;
+        g.beginPath();
+        for (let x = 0; x <= W + 30; x += 30) {
+          const y = top + i * gap + off
+            + 10 * Math.sin(x * 0.0035 - t * 0.9 + i * 0.35 + ph * 0.3)
+            + 5 * Math.sin(x * 0.009 + t * 0.6 + i * 0.8 + ph)
+            + lv * 44 * Math.sin(x * 0.02 - t * 6 + i * 0.5 + ph * 0.5);
+          x ? g.lineTo(x, y) : g.moveTo(x, y);
+        }
+        g.stroke();
+      }
+    }
+    // 大きめの二重丸と、中心を通る横線（声や音で少しふくらむ）
+    {
+      const r1 = o.R * 1.0 * (1 + lv * 0.12 + 0.01 * Math.sin(t * 0.6));
+      g.lineWidth = 1.2; g.strokeStyle = `rgba(175,210,255,${0.22 + lv * 0.4})`;
+      g.beginPath(); g.arc(o.x, o.y, r1, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 0.8; g.strokeStyle = `rgba(175,210,255,${0.15 + lv * 0.3})`;
+      g.beginPath(); g.arc(o.x, o.y, r1 * 1.08, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 0.8; g.strokeStyle = `rgba(175,210,255,${0.09 + lv * 0.1})`;
+      g.beginPath(); g.moveTo(o.x - r1 * 1.08, o.y); g.lineTo(o.x + r1 * 1.08, o.y); g.stroke();
+    }
+
+    // 衛星の位置を計算し、ガスより奥にいるものを先に描く
+    for (const p of SH) {
+      const zd = Math.sin(p.th);                               // -1=一番奥、+1=一番手前
+      p.sc = 0.8 + 0.7 * zd;                                   // 大きさ 0.1倍（奥）〜1.5倍（手前）
+      p.th += (2 * Math.PI / 14) / 30 * p.w * (0.35 + 0.65 * (zd + 1));   // 奥ではゆっくり、手前では速く（全員同じ向き）
+      p.sx = o.x + Math.cos(p.th) * p.orb * o.R;
+      p.sy = o.y + p.yo * H + Math.sin(p.th) * p.orb * o.R * p.tilt;
+      p.a += p.va; p.zd = zd;
+    }
+    g.imageSmoothingEnabled = false;
+    for (let i = 0; i < nSat; i++) { const p = SH[i]; if (p.zd < 0) drawSat(p); }
+    g.imageSmoothingEnabled = true;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+
+    // 青白いガスの星雲：ガスの絵を10枚、少しずつずらして重ね、ガスが流れているように見せる。風になびく（回転はしない）
+    if (o.R > 20) {
+      const tg = t * 4;                                         // ガスの動きは最初の4倍の速さ
+      const wx = 0.10 * Math.sin(tg * 0.42) + 0.05 * Math.sin(tg * 0.9 + 1.3);
+      const wy = 0.07 * Math.sin(tg * 0.36 + 2.1) + 0.04 * Math.sin(tg * 0.78 + 0.4);
+      const grow = 1 + lv * 0.44, base = o.R * 2.1 * grow, A1 = o.a * (0.85 + lv * 0.30);
+      gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalAlpha = 1; gx.clearRect(0, 0, gc.width, gc.height);
+      gx.globalCompositeOperation = 'lighter';
+      // 10枚それぞれが別々の道すじ・別々の速さで上下左右に漂う。
+      // 速い層と遅い層が重なることで奥行きが出て、雲のように立体的でなめらかに見える
+      const L10 = [
+        // 絵, 大きさ, 横の動き(速さ2つ・ずれ2つ), 縦の動き(速さ2つ・ずれ2つ), 傾き, 濃さ, 速さの倍率
+        [0, 1.00, 0.23, 0.57, 0.0, 1.1, 0.19, 0.49, 2.0, 0.3, 0.0, 0.60, 1.0],
+        [1, 1.12, 0.17, 0.61, 3.1, 0.7, 0.27, 0.43, 1.2, 2.4, 0.9, 0.50, 0.6],
+        [0, 0.82, 0.29, 0.37, 4.4, 5.0, 0.21, 0.67, 0.6, 3.7, 2.4, 0.38, 1.3],
+        [1, 0.92, 0.31, 0.53, 1.7, 2.9, 0.25, 0.59, 5.1, 1.6, 4.0, 0.38, 0.8],
+        [0, 1.20, 0.15, 0.71, 2.6, 4.2, 0.33, 0.39, 3.8, 0.9, 1.6, 0.32, 1.1],
+        [1, 0.74, 0.37, 0.45, 5.5, 0.2, 0.18, 0.73, 4.6, 5.8, 3.2, 0.30, 0.5],
+        [0, 1.05, 0.21, 0.63, 1.3, 3.6, 0.29, 0.47, 0.2, 4.9, 5.1, 0.30, 0.9],
+        [1, 0.86, 0.27, 0.41, 4.0, 1.9, 0.23, 0.69, 3.3, 2.7, 1.2, 0.28, 1.4],
+        [0, 1.30, 0.13, 0.51, 0.7, 5.4, 0.35, 0.55, 2.8, 4.1, 3.7, 0.26, 0.7],
+        [1, 0.68, 0.33, 0.65, 2.2, 0.9, 0.17, 0.35, 5.6, 1.2, 4.6, 0.25, 1.2]
+      ];
+      L10.forEach(([im, sc, ax, bx, cxp, dxp, ay, by, cyp, dyp, r0, al, spd], k) => {
+        const tk = tg * spd, wk = 0.7 + k * 0.08;
+        const lxk = (a, b, c, d) => (0.20 * Math.sin(tk * a + c) + 0.09 * Math.sin(tk * b + d)) * o.R;
+        layer(NEB[im], o.x + wx * wk * o.R + lxk(ax, bx, cxp, dxp), o.y + wy * wk * o.R + lxk(ay, by, cyp, dyp),
+              base * sc * (1 + 0.08 * Math.sin(tk * 0.45 + k)), r0 + 0.1 * Math.sin(tk * 0.2 + k), Math.min(1, al * 1.4 * A1 * (k >= 2 ? (1 + lv * 1.0) : 1)));
+      });
+      gx.setTransform(1, 0, 0, 1, 0, 0); gx.globalAlpha = 1; gx.globalCompositeOperation = 'source-over';
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+      g.globalCompositeOperation = 'lighter';
+      g.drawImage(gc, 0, 0, W, H);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    }
+
+    // ガスより手前にいる衛星をあとから描く
+    g.imageSmoothingEnabled = false;
+    for (let i = 0; i < nSat; i++) { const p = SH[i]; if (p.zd >= 0) drawSat(p); }
+    g.imageSmoothingEnabled = true;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    // 自動調整：描画に時間がかかりすぎたら衛星の数を減らし、余裕が戻れば増やす（翻訳の処理に影響させないため）
+    avgMs = avgMs * 0.9 + (performance.now() - t0) * 0.1;
+    if (avgMs > 14 && nSat > 150) nSat = Math.floor(nSat * 0.9);
+    else if (avgMs < 8 && nSat < SH.length) nSat = Math.min(SH.length, nSat + 10);
+  }
+  requestAnimationFrame(frame);
+
+  // 数分に一度、イメージキャラクターがさっと通過する
+  const ch = $('#chara');
+  function pass(){
+    if (document.documentElement.dataset.theme === 'future' && !document.hidden) {
+      ch.style.top = (12 + Math.random() * 55) + 'vh';
+      ch.classList.remove('fly'); void ch.offsetWidth; ch.classList.add('fly');
+    }
+    setTimeout(pass, (120 + Math.random() * 120) * 1000);   // 2〜4分ごと
+  }
+  setTimeout(pass, 45000);
+})();
+
+/* ---------------- 対面表示（スマホを2人の間に置く） ---------------- */
+// お客さん側（上・逆さま）にはお客さんの言語、店主側（下）には日本語を大きく出す
+const faceLog = [];
+function faceAdd(id, r, srcText){
+  const isJa = !!r.is_japanese;
+  let forC, forS;
+  if (isJa) {
+    forS = r.japanese || srcText;
+    forC = (r.translations || []).map(t => t.text).filter(Boolean).join('\n') || '';
+  } else {
+    forS = r.japanese || '';
+    forC = srcText;                         // お客さん自身の言葉（聞き取れたかの確認用）
+  }
+  faceLog.push({ id: String(id), forC, forS, mine: isJa ? 'shop' : 'cust' });
+  while (faceLog.length > 6) faceLog.shift();
+  renderFace();
+}
+function faceRemove(id){ const i = faceLog.findIndex(f => f.id === String(id)); if (i >= 0) { faceLog.splice(i, 1); renderFace(); } }
+function renderFace(){
+  const C = $('#faceC'), Sx = $('#faceS'); C.textContent = ''; Sx.textContent = '';
+  const items = faceLog.slice(-3);
+  if (!items.length) {
+    C.innerHTML = '<div class="ph">Clap twice, then speak in your language</div>';
+    Sx.innerHTML = '<div class="ph">お客さんの言葉は、ここに日本語で表示されます</div>'; return;
+  }
+  items.forEach((f, k) => {
+    const last = k === items.length - 1;
+    const c = document.createElement('div'); c.className = 'ln' + (last ? ' last' : '');
+    c.textContent = f.forC; if (f.mine === 'cust') { const sm = document.createElement('small'); sm.textContent = '▲ you'; c.prepend(sm); }
+    const sdiv = document.createElement('div'); sdiv.className = 'ln' + (last ? ' last' : '');
+    sdiv.textContent = f.forS; if (f.mine === 'shop') { const sm = document.createElement('small'); sm.textContent = '▼ 店主（あなた）'; sdiv.prepend(sm); }
+    C.appendChild(c); Sx.appendChild(sdiv);
+  });
+}
+// 画面が勝手に消えないようにする（スマホは数十秒で画面が消え、翻訳も止まるため）
+let wakeLock = null;
+async function keepAwake(){
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && A.ctx) keepAwake(); });
+$('#btnFace').onclick = () => { S.view = S.view === 'face' ? 'list' : 'face'; persist(); applyLook(); renderFace(); };
+
+/* ---------------- 開始・停止 ---------------- */
+let lastStopAt = 0, lastForeignAt = 0, convGen = 0;
+const END_WORDS = /翻訳\s*(を)?\s*(終了|おわり|終わり|ストップ)|^(はい|じゃあ|では)?[、,。\s]*(終了|しゅうりょう|シュウリョウ)[。.!！、\s]*$/;
+const FAREWELL = /ご来店(いただき|頂き)?[、\s]*(まことに|誠に)?[、\s]*(ありがとう|有難う|有り難う)/;
+function endConversation(){
+  convGen++;
+  deactivate(); newCustomer();
+}
+async function activate(){
+  if (!A.ctx && !(await startAudio())) return;
+  if (!S.apiKey) { openSettings(); return; }
+  active = true; lastActivity = Date.now(); lastForeignAt = Date.now();
+  warmUp(true); if (Date.now() - lastDeepWarm > 60000) deepWarm(true);
+  $('#idle').classList.add('hidden'); document.body.classList.remove('idle');
+  $('#btnToggle').textContent = '停止';
+  if (chat.children.length && lastStopAt) addDivider('― 会話を再開 ―');
+  refreshStatus();
+}
+function deactivate(){
+  active = false; lastStopAt = Date.now();
+  A.vad = { state:'idle', run:0, seg:null };
+  $('#idle').classList.remove('hidden'); document.body.classList.add('idle');
+  $('#btnToggle').textContent = '開始';
+  refreshStatus();
+}
+function newCustomer(){
+  chat.innerHTML = ''; faceLog.length = 0; renderFace(); history.length = 0; activeLangs.clear(); lastStopAt = 0; lastForeign = null; exchangeOpen = false;
+}
+setInterval(() => {
+  const m = Number(S.sleepMin);
+  if (active && m > 0 && pending === 0 && A.vad.state === 'idle' && Date.now() - lastActivity > m * 60000) {
+    endConversation();
+  }
+  const j = Number(S.jpOnlySec);
+  if (active && j > 0 && Date.now() - lastForeignAt > j * 1000) endConversation();
+}, 5000);
+
+function alertBox(msg){
+  const el = addPending(); failMsg(el, msg);
+}
+
+$('#btnPrepare').onclick = () => startAudio();
+$('#btnToggle').onclick = () => active ? endConversation() : activate();
+$('#btnSettings').onclick = () => openSettings();
+$('#btnFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+function sendTyped(){
+  const v = $('#typed').value.trim(); if (!v) return;
+  $('#typed').value = '';
+  handleUtterance({ text: v, speaker: null });
+}
+$('#btnSend').onclick = sendTyped;
+$('#typed').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendTyped(); } });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,dialog')) return;
+  if (['PageDown','PageUp','ArrowRight','ArrowLeft','Enter'].includes(e.key)) { e.preventDefault(); if (!active) activate(); return; }
+  if (e.code === 'Space') { e.preventDefault(); active ? endConversation() : activate(); }
+  else if (e.key === 'Escape' && active) endConversation();
+  else if (e.key === 'f' || e.key === 'F') $('#btnFull').click();
+});
+refreshStats(); refreshStatus();
+// ホーム画面に追加して、アプリのように使えるようにする
+if ('serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+if (!S.apiKey) $('#idleHint').textContent = '最初に右上の「設定」でAPIキーを入力し、「マイクを準備する」を押してください';
+</script>
+</body>
+</html>
